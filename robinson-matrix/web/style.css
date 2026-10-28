@@ -1,0 +1,138 @@
+:root {
+  --bg: #f6f6f4;
+  --text: #1d1d1b;
+  --muted: #6b6b66;
+  --accent: #d6336c;
+  --self: #d8d7d3;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --text: #ececea;
+    --muted: #9a9a94;
+    --self: #2c2c2a;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.topbar { margin-bottom: 24px; }
+.topbar h1 { margin: 0; font-size: 1.3rem; }
+.subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+.banner {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #fff3cd;
+  color: #664d03;
+  font-size: 0.85rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  padding: 8px 24px;
+  align-items: start; /* the panel's height must not shift the matrix */
+}
+.layout.has-picked { grid-template-columns: 220px minmax(0, 1fr) 360px; }
+
+@media (max-width: 960px) {
+  .layout, .layout.has-picked { grid-template-columns: 1fr; padding: 16px; }
+}
+
+.hint { margin: 16px 0 0; color: var(--muted); font-size: 0.8rem; line-height: 1.4; }
+
+/* horizon panel */
+.horizon-panel {
+  align-self: start;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding-top: 8px;
+}
+.horizon-head { display: flex; align-items: center; justify-content: space-between; }
+.horizon-head h2 { margin: 0; }
+.horizon-head button {
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--text);
+  background: none;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+.horizon-panel .subtitle { margin: 6px 0 10px; font-size: 0.8rem; }
+.hkey { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 12px; font-size: 0.75rem; color: var(--muted); }
+.hkey-item { display: inline-flex; align-items: center; gap: 4px; }
+.hkey-item i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+.hkey-item b { font-weight: 400; }
+#horizon svg { display: block; overflow: visible; }
+.hlabel { font-size: 11px; fill: var(--text); cursor: pointer; }
+.hlabel:hover { text-decoration: line-through; }
+.hhit { fill: transparent; cursor: crosshair; }
+.hguide { stroke: var(--text); stroke-width: 1; pointer-events: none; }
+.haxis text { fill: var(--muted); font-size: 10px; }
+.haxis line { stroke: var(--muted); }
+.tooltip .muted { opacity: 0.7; }
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+/* controls */
+.controls label { display: block; margin: 10px 0 4px; font-size: 0.9rem; }
+.controls select, .controls input[type="range"] { width: 100%; }
+
+.stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 20px 0 0;
+  font-size: 0.9rem;
+}
+.stats dt { color: var(--muted); }
+.stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* matrix */
+.matrix-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#matrix svg, #legend svg { display: block; }
+.axis-label { font-size: 10px; fill: var(--text); cursor: pointer; }
+.axis-label.active { fill: var(--accent); font-weight: 600; }
+.legend-title { font-size: 11px; fill: var(--muted); }
+.cell.self { fill: var(--self); } /* diagonal: no link to itself */
+/* white outlines with a dark halo, so they show on near-white cells too */
+.drag-box, .picked, .crosshair { filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9)); pointer-events: none; }
+.drag-box { fill: rgb(255 255 255 / 0.15); stroke: #fff; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.picked { fill: none; stroke: #fff; stroke-width: 2; }
+.crosshair { fill: none; stroke: #fff; stroke-width: 1.5; }
+
+/* tooltip */
+.tooltip {
+  position: fixed;
+  pointer-events: none;
+  background: var(--text);
+  color: var(--bg);
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  z-index: 10;
+}

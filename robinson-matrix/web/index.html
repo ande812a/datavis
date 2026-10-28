@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Robinson Matrix Explorer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+</head>
+<body>
+  <main class="layout">
+    <!-- Left: title + controls -->
+    <aside class="panel controls">
+      <header class="topbar">
+        <h1>Robinson Matrix Explorer</h1>
+        <p class="subtitle" id="subtitle">GitHub Innovation Graph · collaborator similarity</p>
+        <p class="banner" id="banner" hidden></p>
+      </header>
+
+      <h2>Controls</h2>
+
+      <label for="k-select">Top-K economies</label>
+      <select id="k-select"></select>
+
+
+      <p class="hint">Click cells, or drag across a block, to compare connections over time. Click a country code to highlight its row and column.</p>
+
+      <dl class="stats">
+        <dt>AR loss</dt><dd id="stat-loss">–</dd>
+        <dt>Economies</dt><dd id="stat-n">–</dd>
+      </dl>
+    </aside>
+
+    <!-- Right: the matrix, with a vertical legend beside it -->
+    <section class="panel matrix-wrap">
+      <div id="matrix"></div>
+      <div id="legend"></div>
+    </section>
+
+    <!-- Far right: horizon charts for the clicked connections -->
+    <aside class="panel horizon-panel" id="horizon-panel" hidden>
+      <div class="horizon-head">
+        <h2>Selected connections</h2>
+        <button type="button" id="clear-picked">Clear</button>
+      </div>
+      <p class="subtitle" id="horizon-sub"></p>
+      <div id="horizon-key"></div>
+      <div id="horizon"></div>
+    </aside>
+  </main>
+
+  <div id="tooltip" class="tooltip" hidden></div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
