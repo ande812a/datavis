@@ -72,6 +72,8 @@ body {
 }
 .horizon-panel .subtitle { margin: 6px 0 10px; font-size: 0.8rem; }
 .hkey { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 12px; font-size: 0.75rem; color: var(--muted); }
+.hkey-group { display: inline-flex; align-items: center; gap: 6px; }
+.hkey-group em { font-style: normal; }
 .hkey-item { display: inline-flex; align-items: center; gap: 4px; }
 .hkey-item i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
 .hkey-item b { font-weight: 400; }

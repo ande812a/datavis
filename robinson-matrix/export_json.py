@@ -1,9 +1,14 @@
 """Export seriated Robinson matrices to JSON for the interactive page.
 
 Writes web/data/matrices.json with one entry per (year, quarter, k):
-the AR-optimized order, the cosine similarities (cell colour), and the
+the AR-optimized order, the similarities it was seriated on, and the
 directed observed / expected collaboration weights (row -> column), with
 expected = out_i * in_j / E over all economies, as in expected_normalize.
+
+--order deviation (default) seriates on what the page colours: the mean of
+log2(observed / expected) over both directions, clamped to +-3 doublings
+and shifted to [0, 6] (the spectral start needs non-negative weights).
+--order cosine seriates on robvis' cosine similarity of PPMI profiles.
 
 Usage:
     python export_json.py --csv collaborators.csv --ks 10 20 30 40 50
@@ -34,6 +39,26 @@ def observed_expected(edges: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     return A, E
 
 
+MAX_DOUBLINGS = 3
+
+
+def deviation_similarity(A: pd.DataFrame, E: pd.DataFrame,
+                         labels) -> pd.DataFrame:
+    """Symmetric log2(observed / expected) for `labels`, shifted to [0, 6].
+
+    Observed 0 and expected 0 both count as the minimum, as on the page.
+    """
+    obs = A.loc[labels, labels].values
+    exp = E.loc[labels, labels].values
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dev = np.where((obs > 0) & (exp > 0), np.log2(obs / exp),
+                       -MAX_DOUBLINGS)
+    dev = np.clip(dev, -MAX_DOUBLINGS, MAX_DOUBLINGS)
+    S = (dev + dev.T) / 2 + MAX_DOUBLINGS
+    np.fill_diagonal(S, 2 * MAX_DOUBLINGS)  # loss never reads the diagonal
+    return pd.DataFrame(S, index=labels, columns=labels)
+
+
 def export(df: pd.DataFrame, year: int, quarter: int, ks, **kw) -> list:
     edges = filter_economies(load_slice(df, year, quarter),
                              kw["eu_mode"], kw["drop"])
@@ -42,12 +67,15 @@ def export(df: pd.DataFrame, year: int, quarter: int, ks, **kw) -> list:
     for k in ks:
         S = build_similarity(df, year, quarter, k,
                              kw["eu_mode"], kw["drop"], kw["normalize"])
+        if kw["order"] == "deviation":
+            S = deviation_similarity(A, E, list(S.index))
         S_ann, labels, loss = seriate(S, n_iter=kw["iters"],
                                       restarts=kw["restarts"],
                                       seed=kw["seed"], orient=kw["orient"])
         out.append({
             "year": year, "quarter": quarter, "k": k,
             "eu_mode": kw["eu_mode"], "normalize": kw["normalize"],
+            "order": kw["order"],
             "labels": labels,
             "loss": round(float(loss), 4),
             "values": rounded(S_ann.values, 4),
@@ -74,6 +102,8 @@ def main() -> None:
     p.add_argument("--normalize",
                    choices=["none", "expected", "expected-ratio"],
                    default="expected")
+    p.add_argument("--order", choices=["deviation", "cosine"],
+                   default="deviation")
     p.add_argument("--orient", nargs=2, default=None)
     p.add_argument("--out", default="web/data/matrices.json")
     a = p.parse_args()
@@ -81,7 +111,7 @@ def main() -> None:
     df = pd.read_csv(a.csv)
     entries = export(df, a.year, a.quarter, a.ks, iters=a.iters,
                      restarts=a.restarts, seed=a.seed, eu_mode=a.eu_mode,
-                     drop=a.drop, normalize=a.normalize,
+                     drop=a.drop, normalize=a.normalize, order=a.order,
                      orient=tuple(a.orient) if a.orient else None)
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)

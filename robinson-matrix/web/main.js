@@ -2,7 +2,8 @@
 //
 // Data contract (written by ../export_json.py):
 //   { matrices: [ { year, quarter, k, eu_mode, normalize, labels, loss,
-//                   values,      // cosine similarity (only used for the order)
+//                   order,       // "deviation" | "cosine": what was seriated
+//                   values,      // the similarity the order was optimized on
 //                   observed,    // directed weight, row -> column (cell colour)
 //                   expected },  // out_row * in_col / total
 //                 ... ] }
@@ -106,6 +107,32 @@ function addPicked(keys) {
   render();
 }
 
+// The picked connections as country pairs, in the order first picked; A is
+// the source of the first picked direction. Each pair gets one value per
+// quarter: how much more A -> B deviates from its expected weight than
+// B -> A does, in doublings (positive = leans A -> B, negative = B -> A).
+function pickedPairs() {
+  const pairs = new Map();
+  for (const key of state.picked) {
+    const [src, dst] = key.split("|");
+    const id = [src, dst].sort().join("|");
+    if (pairs.has(id)) continue;
+    const ab = connectionSeries(`${src}|${dst}`);
+    const ba = connectionSeries(`${dst}|${src}`);
+    const values = ab.values.map((v, t) =>
+      v === null || ba.values[t] === null ? null
+        : Math.max(-MAX_DOUBLINGS, Math.min(MAX_DOUBLINGS, v - ba.values[t])));
+    pairs.set(id, { key: id, a: src, b: dst, ab, ba, values });
+  }
+  return [...pairs.values()];
+}
+
+function removePair(id) {
+  const [x, y] = id.split("|");
+  state.picked = state.picked.filter((k) => k !== `${x}|${y}` && k !== `${y}|${x}`);
+  render();
+}
+
 // ---------------------------------------------------------- horizon
 function renderHorizon() {
   const panel = d3.select("#horizon-panel");
@@ -120,12 +147,13 @@ function renderHorizon() {
     return;
   }
   d3.select("#horizon-sub").text(
-    `${state.series.periods[0]} – ${state.series.periods.at(-1)} · observed vs expected`,
+    `${state.series.periods[0]} – ${state.series.periods.at(-1)} · ` +
+    "which direction is further above expected",
   );
   drawHorizonKey(document.getElementById("horizon-key"));
-  drawHorizon(body, state.picked.map(connectionSeries), state.series.periods, {
+  drawHorizon(body, pickedPairs(), state.series.periods, {
     countryName,
-    onRemove: togglePicked,
+    onRemove: removePair,
   });
 }
 
@@ -134,7 +162,8 @@ function render() {
   const entry = currentEntry();
 
   d3.select("#subtitle").text(
-    `${entry.year} Q${entry.quarter} · EU: ${entry.eu_mode} · norm: ${entry.normalize}`,
+    `${entry.year} Q${entry.quarter} · EU: ${entry.eu_mode} · ordered by ` +
+    (entry.order === "cosine" ? "cosine similarity" : "observed / expected"),
   );
   d3.select("#stat-loss").text(entry.loss.toFixed(3));
   d3.select("#stat-n").text(entry.labels.length);
@@ -148,7 +177,8 @@ function render() {
       state.selected = state.selected === label ? null : label;
       render();
     },
-    picked: new Set(state.picked),
+    // both directions of every pair are in the horizon panel, so outline both
+    picked: new Set(state.picked.flatMap((k) => [k, k.split("|").reverse().join("|")])),
     onPick: togglePicked,
     onPickMany: addPicked,
   });

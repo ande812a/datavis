@@ -1,9 +1,13 @@
-// Horizon charts: one row per selected connection (A -> B), one point per
-// quarter. The value is log2(observed / expected): each band is a doubling,
-// red above expected and blue below, darker bands stacked on lighter ones.
+// Horizon charts: one row per selected country pair (A, B), one point per
+// quarter. The value is how much more A -> B deviates from its expected
+// weight than B -> A does, in doublings:
+//   log2(A -> B observed / expected) - log2(B -> A observed / expected)
+// Red when the pair leans A -> B, blue when it leans B -> A; both are folded
+// above the axis, darker bands stacked on lighter ones.
 //
-// drawHorizon(container, series, periods, opts)
-//   series   [{ key, src, dst, values: [log2 ratio | null], observed, expected }]
+// drawHorizon(container, pairs, periods, opts)
+//   pairs    [{ key, a, b, values: [doublings | null], ab: Series, ba: Series }]
+//            Series = { values, observed, expected } for one direction
 //   periods  ["2020 Q1", ...]
 //   opts.onRemove   (key) => void
 //   opts.countryName (code) => string
@@ -20,27 +24,28 @@ const tooltip = d3.select("#tooltip");
 const fmtCount = d3.format(",.0f");
 const fmtPct = d3.format("+.0f");
 
-const bandColors = () => ({ pos: POS, neg: NEG });
-
+// key: blue (leans B -> A) on the left, red (leans A -> B) on the right
 export function drawHorizonKey(container) {
-  const { pos, neg } = bandColors();
-  const items = [
-    ...neg.map((c, i) => ({ c, t: ["½×", "¼×", "≤⅛×"][i] })).reverse(),
-    ...pos.map((c, i) => ({ c, t: ["2×", "4×", "≥8×"][i] })),
+  const steps = ["2×", "4×", "≥8×"];
+  const groups = [
+    { label: "B → A stronger", items: NEG.map((c, i) => ({ c, t: steps[i] })) },
+    { label: "A → B stronger", items: POS.map((c, i) => ({ c, t: steps[i] })) },
   ];
   const key = d3.select(container).selectAll("div.hkey").data([null]).join("div")
     .attr("class", "hkey");
-  const item = key.selectAll("span.hkey-item").data(items).join("span")
+  const group = key.selectAll("span.hkey-group").data(groups).join("span")
+    .attr("class", "hkey-group");
+  group.selectAll("em").data((g) => [g]).join("em").text((g) => g.label);
+  const item = group.selectAll("span.hkey-item").data((g) => g.items).join("span")
     .attr("class", "hkey-item");
   item.selectAll("i").data((d) => [d]).join("i").style("background", (d) => d.c);
   item.selectAll("b").data((d) => [d]).join("b").text((d) => d.t);
 }
 
-export function drawHorizon(container, series, periods, opts) {
-  const { pos, neg } = bandColors();
+export function drawHorizon(container, pairs, periods, opts) {
   const width = container.clientWidth;
   const plotW = Math.max(120, width - LABEL_W);
-  const height = series.length * ROW_H + AXIS_H;
+  const height = pairs.length * ROW_H + AXIS_H;
 
   const x = d3.scaleLinear([0, periods.length - 1], [0, plotW]);
   const y = d3.scaleLinear([0, 1], [ROW_H - ROW_GAP, 0]);
@@ -48,17 +53,19 @@ export function drawHorizon(container, series, periods, opts) {
   const svg = d3.select(container).selectAll("svg").data([null]).join("svg")
     .attr("width", width).attr("height", height);
 
-  const rows = svg.selectAll("g.hrow").data(series, (d) => d.key).join("g")
+  const rows = svg.selectAll("g.hrow").data(pairs, (d) => d.key).join("g")
     .attr("class", "hrow")
     .attr("transform", (d, i) => `translate(0,${i * ROW_H})`);
 
-  // label: "A → B", click to remove from the selection
+  // label "A ⇄ B" (A = red side); click to remove the pair
   rows.selectAll("text.hlabel").data((d) => [d]).join("text")
     .attr("class", "hlabel")
     .attr("x", 0).attr("y", ROW_H / 2).attr("dominant-baseline", "middle")
-    .text((d) => `${d.src} → ${d.dst}`)
+    .text((d) => `${d.a} ⇄ ${d.b}`)
     .on("mouseenter", (e, d) => showTip(e,
-      `${opts.countryName(d.src)} → ${opts.countryName(d.dst)}<br><span class="muted">click to remove</span>`))
+      `<b>${opts.countryName(d.a)} ⇄ ${opts.countryName(d.b)}</b><br>` +
+      `red: ${d.a} → ${d.b} stronger · blue: ${d.b} → ${d.a} stronger<br>` +
+      '<span class="muted">click to remove</span>'))
     .on("mousemove", moveTip)
     .on("mouseleave", hideTip)
     .on("click", (e, d) => { hideTip(); opts.onRemove(d.key); });
@@ -69,8 +76,8 @@ export function drawHorizon(container, series, periods, opts) {
 
   // one area per band and sign: band b shows the part of |v| in [b, b+1]
   const layers = (d) => [
-    ...d3.range(BANDS).map((b) => ({ d, b, sign: 1, fill: pos[b] })),
-    ...d3.range(BANDS).map((b) => ({ d, b, sign: -1, fill: neg[b] })),
+    ...d3.range(BANDS).map((b) => ({ d, b, sign: 1, fill: POS[b] })),
+    ...d3.range(BANDS).map((b) => ({ d, b, sign: -1, fill: NEG[b] })),
   ];
   const area = (b, sign) => d3.area()
     .defined((v) => v !== null)
@@ -86,7 +93,7 @@ export function drawHorizon(container, series, periods, opts) {
 
   // hover: vertical guide through all rows + tooltip for the hovered row
   const guide = svg.selectAll("line.hguide").data([null]).join("line")
-    .attr("class", "hguide").attr("y1", 0).attr("y2", series.length * ROW_H)
+    .attr("class", "hguide").attr("y1", 0).attr("y2", pairs.length * ROW_H)
     .attr("visibility", "hidden");
 
   plot.selectAll("rect.hhit").data((d) => [d]).join("rect")
@@ -96,7 +103,7 @@ export function drawHorizon(container, series, periods, opts) {
       const i = Math.max(0, Math.min(periods.length - 1, Math.round(x.invert(mx))));
       const gx = LABEL_W + x(i);
       guide.attr("x1", gx).attr("x2", gx).attr("visibility", "visible");
-      showTip(e, seriesTip(d, i, periods));
+      showTip(e, pairTip(d, i, periods));
     })
     .on("mouseleave", () => { guide.attr("visibility", "hidden"); hideTip(); });
 
@@ -104,7 +111,7 @@ export function drawHorizon(container, series, periods, opts) {
   const years = periods.map((p, i) => ({ p, i })).filter((d) => d.p.endsWith("Q1"));
   svg.selectAll("g.haxis").data([null]).join("g")
     .attr("class", "haxis")
-    .attr("transform", `translate(${LABEL_W},${series.length * ROW_H + 2})`)
+    .attr("transform", `translate(${LABEL_W},${pairs.length * ROW_H + 2})`)
     .call(d3.axisBottom(x)
       .tickValues(years.map((d) => d.i))
       .tickFormat((i) => periods[i].slice(0, 4))
@@ -112,13 +119,20 @@ export function drawHorizon(container, series, periods, opts) {
     .call((g) => g.select(".domain").remove());
 }
 
-function seriesTip(d, i, periods) {
-  const obs = d.observed[i], exp = d.expected[i];
-  const head = `<b>${d.src} → ${d.dst}</b> · ${periods[i]}<br>`;
-  if (d.values[i] === null) return `${head}no data this quarter`;
-  const ratio = obs / exp;
-  return `${head}${fmtPct((ratio - 1) * 100)}% vs expected (${ratio.toFixed(2)}×)<br>` +
-    `observed ${fmtCount(obs)} · expected ${fmtCount(exp)}`;
+function directionLine(src, dst, s, i) {
+  const obs = s.observed[i], exp = s.expected[i];
+  if (!(exp > 0)) return `${src} → ${dst}: no data`;
+  return `${src} → ${dst}: ${fmtPct((obs / exp - 1) * 100)}% vs expected ` +
+    `(${fmtCount(obs)} / ${fmtCount(exp)})`;
+}
+
+function pairTip(d, i, periods) {
+  const v = d.values[i];
+  const lean = v === null ? "no data this quarter"
+    : Math.abs(v) < 0.05 ? "balanced"
+    : `leans ${v > 0 ? `${d.a} → ${d.b}` : `${d.b} → ${d.a}`} by ${(2 ** Math.abs(v)).toFixed(2)}×`;
+  return `<b>${d.a} ⇄ ${d.b}</b> · ${periods[i]}<br>${lean}<br>` +
+    `${directionLine(d.a, d.b, d.ab, i)}<br>${directionLine(d.b, d.a, d.ba, i)}`;
 }
 
 function showTip(e, html) { tooltip.attr("hidden", null).html(html); moveTip(e); }
