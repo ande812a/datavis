@@ -56,6 +56,7 @@ body {
   align-self: start;
   max-height: calc(100vh - 16px);
   overflow-y: auto;
+  scrollbar-gutter: stable; /* charts are sized before the scrollbar appears */
   padding-top: 8px;
 }
 .horizon-head { display: flex; align-items: center; justify-content: space-between; }
@@ -78,9 +79,13 @@ body {
 .hkey-item i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
 .hkey-item b { font-weight: 400; }
 #horizon svg { display: block; overflow: visible; }
+/* the year axis stays at the bottom of the scrolling panel */
+#horizon-axis { position: sticky; bottom: 0; background: var(--bg); padding-bottom: 4px; }
+#horizon-axis svg { display: block; }
 .hlabel { font-size: 11px; fill: var(--text); cursor: pointer; }
 .hlabel:hover { text-decoration: line-through; }
 .hhit { fill: transparent; cursor: crosshair; }
+.hmissing { fill: var(--self); }
 .hguide { stroke: var(--text); stroke-width: 1; pointer-events: none; }
 .haxis text { fill: var(--muted); font-size: 10px; }
 .haxis line { stroke: var(--muted); }
@@ -96,6 +101,21 @@ body {
 /* controls */
 .controls label { display: block; margin: 10px 0 4px; font-size: 0.9rem; }
 .controls select, .controls input[type="range"] { width: 100%; }
+.controls .label { display: block; margin: 14px 0 4px; font-size: 0.9rem; }
+.seg { display: flex; border: 1px solid var(--muted); border-radius: 6px; overflow: hidden; }
+.seg button {
+  flex: 1;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 4px 0;
+  color: var(--text);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+#method-hint { margin-top: 8px; }
 
 .stats {
   display: grid;
@@ -119,6 +139,7 @@ body {
 .axis-label { font-size: 10px; fill: var(--text); cursor: pointer; }
 .axis-label.active { fill: var(--accent); font-weight: 600; }
 .legend-title { font-size: 11px; fill: var(--muted); }
+.legend-nodata { font-size: 10px; fill: var(--text); }
 .cell.self { fill: var(--self); } /* diagonal: no link to itself */
 /* white outlines with a dark halo, so they show on near-white cells too */
 .drag-box, .picked, .crosshair { filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9)); pointer-events: none; }

@@ -13,7 +13,7 @@
     <aside class="panel controls">
       <header class="topbar">
         <h1>Robinson Matrix Explorer</h1>
-        <p class="subtitle" id="subtitle">GitHub Innovation Graph · collaborator similarity</p>
+        <p class="subtitle" id="subtitle">GitHub Innovation Graph · all quarters</p>
         <p class="banner" id="banner" hidden></p>
       </header>
 
@@ -22,8 +22,24 @@
       <label for="k-select">Top-K economies</label>
       <select id="k-select"></select>
 
+      <label for="country-select">Highlight country</label>
+      <select id="country-select"></select>
 
-      <p class="hint">Click cells, or drag across a block, to compare connections over time. Click a country code to highlight its row and column.</p>
+      <span class="label" id="method-label">Pool the quarters by</span>
+      <div class="seg" role="group" aria-labelledby="method-label" id="method-toggle">
+        <button type="button" data-method="mean">Mean</button>
+        <button type="button" data-method="sum">Sum</button>
+      </div>
+      <p class="hint" id="method-hint"></p>
+
+      <span class="label" id="range-label">Colour range (percentiles)</span>
+      <div class="seg" role="group" aria-labelledby="range-label" id="range-toggle">
+        <button type="button" data-tail="0.01">1–99</button>
+        <button type="button" data-tail="0.05">5–95</button>
+        <button type="button" data-tail="0.1">10–90</button>
+      </div>
+
+      <p class="hint">Click cells, or drag across a block, to compare connections over time. Click a country code to see all its connections.</p>
 
       <dl class="stats">
         <dt>AR loss</dt><dd id="stat-loss">–</dd>
@@ -40,12 +56,13 @@
     <!-- Far right: horizon charts for the clicked connections -->
     <aside class="panel horizon-panel" id="horizon-panel" hidden>
       <div class="horizon-head">
-        <h2>Selected connections</h2>
+        <h2 id="horizon-title">Selected connections</h2>
         <button type="button" id="clear-picked">Clear</button>
       </div>
       <p class="subtitle" id="horizon-sub"></p>
       <div id="horizon-key"></div>
       <div id="horizon"></div>
+      <div id="horizon-axis"></div>
     </aside>
   </main>
 

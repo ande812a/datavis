@@ -1,8 +1,9 @@
 // Heatmap renderer for one seriated matrix.
 //
-// drawMatrix(container, { labels, observed, expected }, opts)
-//   The order of labels comes from the cosine-similarity seriation; each cell
-//   is coloured by its directed deviation from expected (row -> column).
+// drawMatrix(container, { labels, method, deviation, observed, expected }, opts)
+//   The order of labels comes from the AR seriation; each cell is coloured by
+//   its pooled directed deviation from expected (row -> column), in doublings.
+//   observed / expected are totals over all quarters (tooltip only).
 //   opts.color      d3 color scale over log2(observed / expected)
 //   opts.selected   label to highlight (row + column)
 //   opts.onSelect   (label) => void — axis label clicked
@@ -10,7 +11,7 @@
 //   opts.onPick     ("row|col") => void — cell clicked
 //   opts.onPickMany (["row|col", ...]) => void — rectangle dragged
 
-import { deviation } from "./deviation.js";
+import { ratioLabel } from "./deviation.js";
 
 const LABEL = 24;  // room for the 2-letter codes above and left of the cells
 const EDGE = 2;    // keeps the highlight stroke on the last row/column visible
@@ -31,7 +32,11 @@ function showTooltip(e, html) {
   moveTooltip(e);
 }
 function moveTooltip(e) {
-  tooltip.style("left", `${e.clientX + 12}px`).style("top", `${e.clientY + 12}px`);
+  // flip to the left of the cursor near the right edge of the window
+  const node = tooltip.node();
+  const left = e.clientX + 12 + node.offsetWidth > innerWidth
+    ? e.clientX - 12 - node.offsetWidth : e.clientX + 12;
+  tooltip.style("left", `${left}px`).style("top", `${e.clientY + 12}px`);
 }
 
 // Side of the largest square of cells that, with its labels, fits both the
@@ -49,16 +54,25 @@ function fitSize(container) {
 const fmtCount = d3.format(",.0f");
 const fmtPct = d3.format("+.1f");
 
+const POOLED = { mean: "average over the quarters", sum: "all quarters summed" };
+
 // Directed connection row -> col compared with its expected weight.
-function cellTooltip(d) {
+function cellTooltip(d, method) {
   if (d.row === d.col) return `<b>${d.row}</b> · ${countryName(d.row)}`;
-  const ratio = d.observed / d.expected;
-  return `<b>${d.row}</b> → <b>${d.col}</b><br>` +
-    `${fmtPct((ratio - 1) * 100)}% vs expected (${ratio.toFixed(2)}×)<br>` +
-    `observed ${fmtCount(d.observed)} · expected ${fmtCount(d.expected)}`;
+  const head = `<b>${d.row}</b> → <b>${d.col}</b><br>`;
+  // never observed in any quarter: no data, but the expectation still exists
+  if (d.dev === null) {
+    return `${head}Σ observed no data` +
+      (d.expected > 0 ? ` · Σ expected ${fmtCount(d.expected)}` : "");
+  }
+  const ratio = 2 ** d.dev;
+  return head +
+    `${fmtPct((ratio - 1) * 100)}% vs expected (${ratioLabel(d.dev)})` +
+    ` <span class="muted">${POOLED[method] ?? ""}</span><br>` +
+    `Σ observed ${fmtCount(d.observed)} · Σ expected ${fmtCount(d.expected)}`;
 }
 
-export function drawMatrix(container, { labels, observed, expected }, opts) {
+export function drawMatrix(container, { labels, method, deviation, observed, expected }, opts) {
   const inner = fitSize(container);
   const size = LABEL + inner + EDGE;
   const x = d3.scaleBand(labels, [0, inner]).padding(0.02);
@@ -67,7 +81,8 @@ export function drawMatrix(container, { labels, observed, expected }, opts) {
     labels.map((col, j) => ({
       row, col, i, j,
       observed: observed[i][j], expected: expected[i][j],
-      dev: i === j ? null : deviation(observed[i][j], expected[i][j]),
+      // grey (no data) on the diagonal and where nothing was ever observed
+      dev: i === j || !(observed[i][j] > 0) ? null : deviation[i][j],
     })),
   );
 
@@ -92,7 +107,7 @@ export function drawMatrix(container, { labels, observed, expected }, opts) {
         drawDragBox(g, x, drag);
         return;
       }
-      showTooltip(e, cellTooltip(d));
+      showTooltip(e, cellTooltip(d, method));
       drawCrosshair(g, x, d.row, d.col);
     })
     .on("mousemove", (e) => { if (!drag) moveTooltip(e); })

@@ -123,10 +123,35 @@ def _triple_mask(n: int) -> np.ndarray:
     )
 
 
+try:  # optional: a compiled loop is ~10x faster than the numpy version
+    import numba
+except ImportError:
+    numba = None
+
+if numba is not None:
+    @numba.njit(cache=True)
+    def _ar_loss_loop(S: np.ndarray) -> float:
+        n = S.shape[0]
+        total = 0.0
+        for i in range(n):
+            for j in range(i + 1, n):
+                sij = S[i, j]
+                for k in range(j + 1, n):
+                    sik = S[i, k]
+                    if sik > sij:
+                        total += sik - sij
+                    if sik > S[j, k]:
+                        total += sik - S[j, k]
+        return total
+
+
 def anti_robinson_loss(S: np.ndarray) -> float:
     """Weighted AR loss: sum over i<j<k of violations of
-    S[i,j] >= S[i,k] and S[j,k] >= S[i,k].  O(n^3), vectorized.
+    S[i,j] >= S[i,k] and S[j,k] >= S[i,k].  O(n^3); uses a numba loop
+    when numba is installed, else vectorized numpy.
     """
+    if numba is not None:
+        return float(_ar_loss_loop(np.ascontiguousarray(S, dtype=np.float64)))
     n = S.shape[0]
     Sij = S[:, :, None]
     Sik = S[:, None, :]

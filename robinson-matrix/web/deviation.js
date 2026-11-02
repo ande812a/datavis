@@ -16,12 +16,19 @@ export function deviation(observed, expected) {
   return Math.max(-MAX_DOUBLINGS, Math.min(MAX_DOUBLINGS, v));
 }
 
-// Matrix cells: viridis from 1/8x (dark purple) through 1x (teal) to 8x
-// (yellow) above expected.
-export const deviationColor = d3.scaleSequential(d3.interpolateViridis)
-  .domain([-MAX_DOUBLINGS, MAX_DOUBLINGS])
-  .clamp(true);
+// Matrix cells: viridis fitted to the data. The lower half of the scale
+// spans the `tail` percentile up to 1x, the upper half 1x up to the
+// 1 - tail percentile, so 1x is always the middle colour (teal) and each
+// side uses its full half; values beyond either end take the end colour.
+export function deviationScale(values, tail) {
+  const lo = Math.min(d3.quantile(values, tail) ?? -1, -0.05);
+  const hi = Math.max(d3.quantile(values, 1 - tail) ?? 1, 0.05);
+  return d3.scaleDiverging(d3.interpolateViridis).domain([lo, 0, hi]).clamp(true);
+}
 
-const FRACTIONS = { 1: "½", 2: "¼", 3: "⅛" };
-export const ratioLabel = (v) =>
-  v === 0 ? "1×" : v > 0 ? `${2 ** v}×` : `${FRACTIONS[-v]}×`;
+// log2 ratio -> "2.8×" / "1/6.8×"
+const trim = (r) => String(+r.toFixed(r < 10 ? 1 : 0));
+export const ratioLabel = (v) => {
+  const r = 2 ** v;
+  return r >= 1 ? `${trim(r)}×` : `1/${trim(1 / r)}×`;
+};
