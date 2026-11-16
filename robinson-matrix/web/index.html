@@ -12,55 +12,81 @@
     <!-- Left: title + controls -->
     <aside class="panel controls">
       <header class="topbar">
-        <h1>Robinson Matrix Explorer</h1>
-        <p class="subtitle" id="subtitle">GitHub Innovation Graph · all quarters</p>
+        <p class="eyebrow">GitHub Innovation Graph Dataset</p>
+        <h1>Visualizing GitHub<br>Collaborations<br>Between Countries</h1>
         <p class="banner" id="banner" hidden></p>
       </header>
 
       <h2>Controls</h2>
 
-      <label for="k-select">Top-K economies</label>
-      <select id="k-select"></select>
-
-      <label for="country-select">Highlight country</label>
-      <select id="country-select"></select>
-
-      <span class="label" id="method-label">Pool the quarters by</span>
-      <div class="seg" role="group" aria-labelledby="method-label" id="method-toggle">
-        <button type="button" data-method="mean">Mean</button>
-        <button type="button" data-method="sum">Sum</button>
-      </div>
-      <p class="hint" id="method-hint"></p>
-
-      <span class="label" id="range-label">Colour range (percentiles)</span>
-      <div class="seg" role="group" aria-labelledby="range-label" id="range-toggle">
-        <button type="button" data-tail="0.01">1–99</button>
-        <button type="button" data-tail="0.05">5–95</button>
-        <button type="button" data-tail="0.1">10–90</button>
+      <div class="field">
+        <label for="k-select">Top-K economies</label>
+        <select id="k-select"></select>
+        <p class="hint">The K economies with the most collaborators.</p>
       </div>
 
-      <p class="hint">Click cells, or drag across a block, to compare connections over time. Click a country code to see all its connections.</p>
+      <div class="field">
+        <label for="country-select">Highlight country</label>
+        <select id="country-select"></select>
+        <p class="hint">Marks where a country sits in the matrix.</p>
+      </div>
 
-      <dl class="stats">
-        <dt>AR loss</dt><dd id="stat-loss">–</dd>
-        <dt>Economies</dt><dd id="stat-n">–</dd>
-      </dl>
+      <div class="field">
+        <span class="label" id="mode-label">Select connections</span>
+        <div class="seg" role="group" aria-labelledby="mode-label" id="mode-toggle">
+          <button type="button" data-mode="pair">Pairwise</button>
+          <button type="button" data-mode="single">Single</button>
+        </div>
+        <p class="hint" id="mode-hint"></p>
+      </div>
+
+      <div class="field">
+        <span class="label" id="method-label">Pool the quarters by</span>
+        <div class="seg" role="group" aria-labelledby="method-label" id="method-toggle">
+          <button type="button" data-method="mean">Mean</button>
+          <button type="button" data-method="sum">Sum</button>
+        </div>
+        <p class="hint" id="method-hint"></p>
+      </div>
+
+      <div class="field">
+        <span class="label" id="range-label">Colour range (percentiles)</span>
+        <div class="seg" role="group" aria-labelledby="range-label" id="range-toggle">
+          <button type="button" data-tail="0.01">1–99</button>
+          <button type="button" data-tail="0.05">5–95</button>
+          <button type="button" data-tail="0.1">10–90</button>
+        </div>
+        <p class="hint">Values outside the range get the end colours.</p>
+      </div>
     </aside>
 
     <!-- Right: the matrix, with a vertical legend beside it -->
     <section class="panel matrix-wrap">
-      <div id="matrix"></div>
-      <div id="legend"></div>
+      <div class="matrix-row">
+        <div id="legend"></div>
+        <div id="matrix"></div>
+      </div>
     </section>
 
     <!-- Far right: horizon charts for the clicked connections -->
     <aside class="panel horizon-panel" id="horizon-panel" hidden>
+      <!-- title, colour range and key stay at the top while the graphs scroll -->
+      <div class="horizon-sticky">
       <div class="horizon-head">
         <h2 id="horizon-title">Selected connections</h2>
         <button type="button" id="clear-picked">Clear</button>
       </div>
       <p class="subtitle" id="horizon-sub"></p>
+      <div class="horizon-range">
+        <span class="label" id="hrange-label">Colour range (percentiles)</span>
+        <div class="seg" role="group" aria-labelledby="hrange-label" id="hrange-toggle">
+          <button type="button" data-tail="0.01">1–99</button>
+          <button type="button" data-tail="0.05">5–95</button>
+          <button type="button" data-tail="0.1">10–90</button>
+        </div>
+      </div>
       <div id="horizon-key"></div>
+      </div>
       <div id="horizon"></div>
       <div id="horizon-axis"></div>
     </aside>

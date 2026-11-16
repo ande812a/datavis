@@ -3,17 +3,18 @@
 // blue below, both folded above the axis with darker bands stacked on
 // lighter ones. The bands follow the matrix colour range: each side is split
 // into three equal bands (in doublings) from 1x to its limit, and values
-// beyond the limit fill the darkest band. Each selected pair (A, B) gives two rows, A -> B over
-// B -> A, with a gap between pairs. Quarters without data (value null) are
+// beyond the limit fill the darkest band. Rows come in groups: a pairwise
+// selection (A, B) is one group of two rows, A -> B over B -> A; a single
+// selection is a group of one row. Groups are separated by a gap. Quarters without data (value null) are
 // grey.
 //
-// drawHorizon(container, pairs, periods, opts)
-//   pairs    [{ key, a, b, ab: Series, ba: Series }]
+// drawHorizon(container, groups, periods, opts)
+//   groups   [{ key, rows: [Series, ...] }]
 //            Series = { key, src, dst, values: [doublings | null], observed, expected }
 //   periods  ["2020 Q1", ...]
 //   opts.axis       element for the year axis (kept at the panel bottom)
 //   opts.range      { lo, hi }: colour limits in doublings (lo < 0 < hi)
-//   opts.onRemove   (pair key) => void
+//   opts.onRemove   (group key) => void
 //   opts.countryName (code) => string
 //
 // drawHorizonKey(container, range)
@@ -24,6 +25,7 @@ const BANDS = 3;
 const ROW_H = 22;
 const ROW_GAP = 1;
 const PAIR_GAP = 8;
+const SINGLE_GAP = 3;
 const LABEL_W = 64;
 const AXIS_H = 20;
 
@@ -31,34 +33,67 @@ const tooltip = d3.select("#tooltip");
 const fmtCount = d3.format(",.0f");
 const fmtPct = d3.format("+.0f");
 
-// Band b (0-based) of a side fills up at (b + 1) / BANDS of its limit; the
-// key labels each band with that ratio, the last one as "≥ limit".
-const bandLabel = (limit, b) => `${b === BANDS - 1 ? (limit > 0 ? "≥" : "≤") : ""}` +
-  ratioLabel((limit * (b + 1)) / BANDS);
+// Band b (0-based) of a side is full at (b + 1) / BANDS of its limit.
+const bandEdge = (limit, b) => ratioLabel((limit * (b + 1)) / BANDS);
 
-// key: red bands above expected, blue bands below, grey no data
+// key: one diverging scale, darkest blue (left) to darkest red (right),
+// with 1x in the middle; each label sits on the boundary between two bands.
+// Laid out like a horizon row: "no data" in the label column, the bar over
+// the plot area, so the key lines up with the charts below it.
 export function drawHorizonKey(container, { lo, hi }) {
-  const groups = [
-    { label: "above expected", items: POS.map((c, b) => ({ c, t: bandLabel(hi, b) })) },
-    { label: "below expected", items: NEG.map((c, b) => ({ c, t: bandLabel(lo, b) })) },
-    { label: "", items: [{ c: "var(--self)", t: "no data" }] },
-  ];
+  // the saturation limits are written inside the darkest blue and red
+  // blocks; the inner band edges (and 1x) are labelled under the bar
+  const swatches = [...[...NEG].reverse(), ...POS].map((c, i, all) => ({
+    c,
+    t: i === 0 ? `≤${bandEdge(lo, BANDS - 1)}`
+      : i === all.length - 1 ? `≥${bandEdge(hi, BANDS - 1)}` : "",
+  }));
+  const inner = [
+    ...d3.range(BANDS - 2, -1, -1).map((b) => bandEdge(lo, b)),
+    "1×",
+    ...d3.range(0, BANDS - 1).map((b) => bandEdge(hi, b)),
+  ].map((t, i) => ({ t, at: ((i + 1) / (2 * BANDS)) * 100 }));
+
   const key = d3.select(container).selectAll("div.hkey").data([null]).join("div")
-    .attr("class", "hkey");
-  const group = key.selectAll("span.hkey-group").data(groups).join("span")
-    .attr("class", "hkey-group");
-  group.selectAll("em").data((g) => [g]).join("em").text((g) => g.label);
-  const item = group.selectAll("span.hkey-item").data((g) => g.items).join("span")
+    .attr("class", "hkey")
+    .style("grid-template-columns", `${LABEL_W}px 1fr`);
+
+  // "no data": a grey block level with the bar, its label level with the ticks
+  const none = key.selectAll("span.hkey-item").data([null]).join("span")
     .attr("class", "hkey-item");
-  item.selectAll("i").data((d) => [d]).join("i").style("background", (d) => d.c);
-  item.selectAll("b").data((d) => [d]).join("b").text((d) => d.t);
+  none.selectAll("i").data([null]).join("i").style("background", "var(--self)");
+  none.selectAll("b").data([null]).join("b").text("no data");
+
+  const scale = key.selectAll("div.hkey-scale").data([null]).join("div")
+    .attr("class", "hkey-scale");
+  scale.selectAll("div.hkey-bar").data([null]).join("div")
+    .attr("class", "hkey-bar")
+    .selectAll("i").data(swatches).join("i")
+    .style("background", (d) => d.c)
+    .text((d) => d.t);
+  scale.selectAll("span.hkey-tick").data(inner).join("span")
+    .attr("class", "hkey-tick")
+    .classed("mid", (d) => d.t === "1×")
+    .style("left", (d) => `${d.at}%`)
+    .text((d) => d.t);
+  scale.selectAll("div.hkey-sides").data([null]).join("div")
+    .attr("class", "hkey-sides")
+    .selectAll("span").data(["below expected", "above expected"]).join("span")
+    .text((d) => d);
 }
 
-export function drawHorizon(container, pairs, periods, opts) {
-  const series = pairs.flatMap((p, pi) => [p.ab, p.ba].map((s, si) => ({
-    ...s, pair: p.key, y: (pi * 2 + si) * ROW_H + pi * PAIR_GAP,
-  })));
-  const plotH = pairs.length * (2 * ROW_H + PAIR_GAP) - PAIR_GAP;
+export function drawHorizon(container, groups, periods, opts) {
+  // stack the groups top to bottom; pairs get a wider gap than single rows
+  let top = 0;
+  const series = groups.flatMap((g) => {
+    const rows = g.rows.map((s, si) => ({
+      ...s, group: g.key, inPair: g.rows.length > 1, y: top + si * ROW_H,
+    }));
+    top += g.rows.length * ROW_H + (g.rows.length > 1 ? PAIR_GAP : SINGLE_GAP);
+    return rows;
+  });
+  const lastGap = groups.length && groups.at(-1).rows.length > 1 ? PAIR_GAP : SINGLE_GAP;
+  const plotH = Math.max(0, top - lastGap);
   const width = container.clientWidth;
   const plotW = Math.max(120, width - LABEL_W);
   const height = plotH;
@@ -73,17 +108,17 @@ export function drawHorizon(container, pairs, periods, opts) {
     .attr("class", "hrow")
     .attr("transform", (d) => `translate(0,${d.y})`);
 
-  // label "A → B"; click removes the pair (both directions)
+  // label "A → B"; click removes its group (both directions of a pair)
   rows.selectAll("text.hlabel").data((d) => [d]).join("text")
     .attr("class", "hlabel")
     .attr("x", 0).attr("y", ROW_H / 2).attr("dominant-baseline", "middle")
     .text((d) => `${d.src} → ${d.dst}`)
     .on("mouseenter", (e, d) => showTip(e,
       `<b>${opts.countryName(d.src)} → ${opts.countryName(d.dst)}</b><br>` +
-      '<span class="muted">click to remove this pair</span>'))
+      `<span class="muted">click to remove this ${d.inPair ? "pair" : "connection"}</span>`))
     .on("mousemove", moveTip)
     .on("mouseleave", hideTip)
-    .on("click", (e, d) => { hideTip(); opts.onRemove(d.pair); });
+    .on("click", (e, d) => { hideTip(); opts.onRemove(d.group); });
 
   const plot = rows.selectAll("g.hplot").data((d) => [d]).join("g")
     .attr("class", "hplot")

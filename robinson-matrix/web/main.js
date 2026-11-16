@@ -25,9 +25,13 @@ const state = {
   series: null,      // quarterly time series, or null if not exported
   k: null,           // selected top-K
   method: "mean",    // how the quarters are pooled: "mean" | "sum"
-  tail: 0.05,        // colour range: percentiles tail .. 1 - tail
+  tail: 0.05,        // matrix colour range: percentiles tail .. 1 - tail
+  hTail: 0.01,       // horizon colour range, over the quarters shown
   selected: null,    // pinned economy label
+  selectedAxis: "row", // where it was clicked: "row" (outgoing) | "col" (incoming)
+  highlight: null,   // dropdown country: marked in the matrix, nothing picked
   picked: [],        // selected connections "A|B", in click order
+  mode: "pair",      // "pair": a pick shows both directions; "single": only A -> B
 };
 
 
@@ -75,11 +79,6 @@ function currentEntry() {
   return state.data.matrices.find((m) => m.k === state.k && m.method === state.method);
 }
 
-const METHOD_HINTS = {
-  mean: "Each cell is the average of the quarterly log ratios, so every quarter counts equally.",
-  sum: "Each cell is total observed / total expected, so quarters with more activity count more.",
-};
-
 // --------------------------------------------------------- controls
 function initControls() {
   const ks = [...new Set(state.data.matrices.map((m) => m.k))].sort((a, b) => a - b);
@@ -99,15 +98,24 @@ function initControls() {
     render();
   });
 
-  // same as clicking a country code; "" (None) clears the selection
+  // only marks the country in the matrix; "" (None) removes the mark
   d3.select("#country-select").on("change", (e) => {
-    const code = e.target.value;
-    if (code) selectCountry(code, currentEntry().labels);
-    else if (state.selected) selectCountry(state.selected);
+    state.highlight = e.target.value || null;
+    render();
   });
 
   d3.selectAll("#range-toggle button").on("click", (e) => {
     state.tail = +e.currentTarget.dataset.tail;
+    render();
+  });
+
+  d3.selectAll("#mode-toggle button").on("click", (e) => {
+    state.mode = e.currentTarget.dataset.mode;
+    render();
+  });
+
+  d3.selectAll("#hrange-toggle button").on("click", (e) => {
+    state.hTail = +e.currentTarget.dataset.tail;
     render();
   });
 
@@ -123,17 +131,21 @@ function initControls() {
   });
 }
 
-// Clicking a country code pins its row and column and shows its pair with
-// every other economy in the matrix (in matrix order, the country as A, so
-// red = country -> other is further above expected). Clicking it again
-// clears both.
-function selectCountry(label, labels) {
-  if (state.selected === label) {
+// Clicking a country code pins its row and column and picks its connection
+// with every other economy in the matrix: a row label picks the outgoing
+// ones (country -> other), a column label the incoming ones (other ->
+// country). In pairwise mode both directions show anyway, with the picked
+// direction on top; in single mode only the picked direction shows.
+// Clicking the same label again clears the selection.
+function selectCountry(label, labels, axis = state.selectedAxis) {
+  if (state.selected === label && state.selectedAxis === axis) {
     state.selected = null;
     state.picked = [];
   } else {
     state.selected = label;
-    state.picked = labels.filter((o) => o !== label).map((o) => `${label}|${o}`);
+    state.selectedAxis = axis;
+    state.picked = labels.filter((o) => o !== label)
+      .map((o) => (axis === "col" ? `${o}|${label}` : `${label}|${o}`));
   }
   render();
 }
@@ -150,40 +162,53 @@ function addPicked(keys) {
   render();
 }
 
-// The picked connections as country pairs; A is the source of the first
-// picked direction. Each pair carries both directions, drawn as two horizon
-// rows (A -> B over B -> A). Sorted by the mean of both directions over all
-// quarters, highest first, with missing quarters counted as 1/8x as in the
-// pooled mean (otherwise pairs reported only in their rare high quarters
-// rise to the top); pairs without any data go last.
-function pickedPairs() {
-  const pairs = new Map();
+// The picked connections as horizon groups.
+//   pair mode:   one group per country pair, with both directions as rows
+//                (A -> B over B -> A; A is the source of the first pick)
+//   single mode: one group per picked direction, with just that row
+// Sorted by the mean over all quarters (both directions for a pair),
+// highest first, with missing quarters counted as 1/8x as in the pooled
+// mean (otherwise connections reported only in their rare high quarters
+// rise to the top); groups without any data go last.
+function pickedGroups() {
+  const groups = new Map();
   for (const key of state.picked) {
     const [src, dst] = key.split("|");
+    if (state.mode === "single") {
+      if (!groups.has(key)) groups.set(key, { key, rows: [connectionSeries(key)] });
+      continue;
+    }
     const id = [src, dst].sort().join("|");
-    if (pairs.has(id)) continue;
-    pairs.set(id, {
-      key: id, a: src, b: dst,
-      ab: connectionSeries(`${src}|${dst}`),
-      ba: connectionSeries(`${dst}|${src}`),
+    if (groups.has(id)) continue;
+    groups.set(id, {
+      key: id,
+      rows: [connectionSeries(`${src}|${dst}`), connectionSeries(`${dst}|${src}`)],
     });
   }
-  const score = (p) => {
-    const values = [...p.ab.values, ...p.ba.values];
+  const score = (g) => {
+    const values = g.rows.flatMap((r) => r.values);
     return values.every((v) => v === null) ? -Infinity
       : d3.mean(values, (v) => v ?? -MAX_DOUBLINGS);
   };
-  return d3.sort(pairs.values(), (p) => -score(p));
+  return d3.sort(groups.values(), (g) => -score(g));
 }
 
-function removePair(id) {
+// a pair's key is "A|B" sorted, so remove both directions; a single
+// connection removes only itself
+function removeGroup(id) {
   const [x, y] = id.split("|");
-  state.picked = state.picked.filter((k) => k !== `${x}|${y}` && k !== `${y}|${x}`);
+  state.picked = state.mode === "single"
+    ? state.picked.filter((k) => k !== id)
+    : state.picked.filter((k) => k !== `${x}|${y}` && k !== `${y}|${x}`);
   render();
 }
 
 // ---------------------------------------------------------- horizon
-function renderHorizon(color) {
+// The horizon colour range takes its percentiles from the quarters that are
+// actually drawn: every row in the panel, quarters with data only. So the
+// bands always spread over the selected connections, and the range changes
+// as connections are picked or removed.
+function renderHorizon() {
   const panel = d3.select("#horizon-panel");
   const open = state.picked.length > 0;
   d3.select(".layout").classed("has-picked", open);
@@ -197,19 +222,31 @@ function renderHorizon(color) {
   }
   const focus = state.selected;
   d3.select("#horizon-title").text(
-    focus ? `${countryName(focus)} (${focus}) · all connections` : "Selected connections",
+    !focus ? "Selected connections"
+      : `${countryName(focus)} (${focus}) · ` + (state.mode === "pair" ? "all connections"
+        : state.selectedAxis === "col" ? "incoming connections" : "outgoing connections"),
   );
   d3.select("#horizon-sub").text(
-    `${state.series.periods[0]} – ${state.series.periods.at(-1)} · ` +
-    "each connection vs its expected weight",
+    `Each quarter vs its expected weight · ${state.series.periods[0]} – ${state.series.periods.at(-1)}`,
   );
-  const [lo, , hi] = color.domain();
+  d3.selectAll("#hrange-toggle button")
+    .attr("aria-pressed", (d, i, nodes) => String(+nodes[i].dataset.tail === state.hTail));
+  const groups = pickedGroups();
+  const shown = groups.flatMap((g) => g.rows.flatMap((r) => r.values)).filter((v) => v !== null);
+  let [lo, , hi] = deviationScale(shown, state.hTail).domain();
+  // a side with (almost) nothing on it, e.g. a selection that is above
+  // expected in every quarter, mirrors the other side instead of shrinking
+  // to "1/1x"
+  const MIN_SIDE = 0.15; // doublings, about 1.1x
+  if (lo > -MIN_SIDE && hi > MIN_SIDE) lo = -hi;
+  else if (hi < MIN_SIDE && lo < -MIN_SIDE) hi = -lo;
+  else if (hi < MIN_SIDE && lo > -MIN_SIDE) [lo, hi] = [-1, 1];
   drawHorizonKey(document.getElementById("horizon-key"), { lo, hi });
-  drawHorizon(body, pickedPairs(), state.series.periods, {
+  drawHorizon(body, groups, state.series.periods, {
     axis: document.getElementById("horizon-axis"),
     countryName,
     range: { lo, hi },
-    onRemove: removePair,
+    onRemove: removeGroup,
   });
 }
 
@@ -218,12 +255,16 @@ function render() {
   const entry = currentEntry();
 
   const periods = state.data.periods;
-  d3.select("#subtitle").text(
-    `${periods[0]} – ${periods.at(-1)} · ${periods.length} quarters · EU: ${entry.eu_mode}`,
-  );
+  d3.selectAll("#mode-toggle button")
+    .attr("aria-pressed", (d, i, nodes) => String(nodes[i].dataset.mode === state.mode));
+  d3.select("#mode-hint").text(state.mode === "pair"
+    ? "A click shows both directions, A → B and B → A."
+    : "A click shows only the clicked direction, A → B.");
+  d3.select("#method-hint").text(state.method === "sum"
+    ? "Total observed ÷ total expected; busy quarters weigh more."
+    : "Average of the quarterly ratios; every quarter counts equally.");
   d3.selectAll("#method-toggle button")
     .attr("aria-pressed", (d, i, nodes) => String(nodes[i].dataset.method === state.method));
-  d3.select("#method-hint").text(METHOD_HINTS[state.method]);
   d3.selectAll("#range-toggle button")
     .attr("aria-pressed", (d, i, nodes) => String(+nodes[i].dataset.tail === state.tail));
 
@@ -231,24 +272,27 @@ function render() {
   const values = entry.deviation.flatMap((row, i) =>
     row.filter((v, j) => i !== j && v !== null && entry.observed[i][j] > 0));
   const color = deviationScale(values, state.tail);
-  d3.select("#stat-loss").text(entry.loss.toFixed(3));
-  d3.select("#stat-n").text(entry.labels.length);
 
   // country options: the economies in this matrix, by name
   const options = [null, ...d3.sort(entry.labels, (c) => countryName(c))];
   d3.select("#country-select").selectAll("option").data(options).join("option")
     .attr("value", (c) => c ?? "")
     .text((c) => (c ? `${countryName(c)} (${c})` : "None"));
-  d3.select("#country-select").property("value", state.selected ?? "");
+  if (!entry.labels.includes(state.highlight)) state.highlight = null;
+  d3.select("#country-select").property("value", state.highlight ?? "");
 
   // the panel goes first: it changes how much width the matrix gets
-  renderHorizon(color);
+  renderHorizon();
   drawMatrix(document.getElementById("matrix"), entry, {
     color,
+    caption: `${periods[0]} – ${periods.at(-1)}, ${state.method === "sum" ? "sum" : "mean"} of ${periods.length} quarters`,
     selected: state.selected,
-    onSelect: (label) => selectCountry(label, entry.labels),
-    // both directions of every pair are in the horizon panel, so outline both
-    picked: new Set(state.picked.flatMap((k) => [k, k.split("|").reverse().join("|")])),
+    highlight: state.highlight,
+    onSelect: (label, axis) => selectCountry(label, entry.labels, axis),
+    pairHover: state.mode === "pair",
+    // pair mode shows both directions in the horizon panel, so outline both
+    picked: new Set(state.mode === "single" ? state.picked
+      : state.picked.flatMap((k) => [k, k.split("|").reverse().join("|")])),
     onPick: togglePicked,
     onPickMany: addPicked,
   });
@@ -262,7 +306,7 @@ const TICK_RATIOS = [1 / 128, 1 / 64, 1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2,
 const MIN_TICK_GAP = 13; // px between tick labels
 
 function drawLegend(el, color) {
-  const w = 72, barH = 240, h = barH + 26;
+  const w = 76, barH = 240, barX = w - 14, h = barH + 26;
   const [lo, , hi] = color.domain();
   const y = d3.scaleLinear([hi, 0, lo], [6, barH / 2, barH - 6]);
   const svg = d3.select(el).selectAll("svg").data([null]).join("svg")
@@ -279,7 +323,7 @@ function drawLegend(el, color) {
 
   svg.selectAll("rect.legend-bar").data([null]).join("rect")
     .attr("class", "legend-bar")
-    .attr("x", 4).attr("y", 6).attr("width", 10).attr("height", barH - 12)
+    .attr("x", barX).attr("y", 6).attr("width", 10).attr("height", barH - 12)
     .attr("rx", 3).attr("fill", "url(#legend-grad)");
 
   // ends (labelled as bounds), then powers of two that keep their distance
@@ -290,28 +334,29 @@ function drawLegend(el, color) {
       ticks.push({ v, t: ratioLabel(v) });
     }
   }
-  const axis = d3.axisRight(y)
+  const axis = d3.axisLeft(y)
     .tickValues(ticks.map((k) => k.v))
     .tickFormat((v) => ticks.find((k) => k.v === v).t)
     .tickSize(3);
   svg.selectAll("g.legend-axis").data([null]).join("g")
     .attr("class", "legend-axis")
-    .attr("transform", "translate(15,0)").call(axis)
+    .attr("transform", `translate(${barX - 1},0)`).call(axis)
     .call((g) => g.select(".domain").remove());
 
   svg.selectAll("text.legend-title").data([null]).join("text")
     .attr("class", "legend-title")
-    .attr("transform", `translate(${w - 4},${barH / 2}) rotate(-90)`)
+    .attr("transform", `translate(10,${barH / 2}) rotate(-90)`)
     .attr("text-anchor", "middle")
-    .text("Observed / expected");
+    .text("Collaboration vs. expected");
 
   // same grey as the no-data cells
   svg.selectAll("rect.cell.self").data([null]).join("rect")
     .attr("class", "cell self")
-    .attr("x", 4).attr("y", barH + 4).attr("width", 10).attr("height", 10).attr("rx", 2);
+    .attr("x", barX).attr("y", barH + 4).attr("width", 10).attr("height", 10).attr("rx", 2);
   svg.selectAll("text.legend-nodata").data([null]).join("text")
     .attr("class", "legend-nodata")
-    .attr("x", 20).attr("y", barH + 9).attr("dominant-baseline", "middle")
+    .attr("x", barX - 6).attr("y", barH + 9).attr("dominant-baseline", "middle")
+    .attr("text-anchor", "end")
     .text("no data");
 }
 

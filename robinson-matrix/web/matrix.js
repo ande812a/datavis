@@ -5,9 +5,13 @@
 //   its pooled directed deviation from expected (row -> column), in doublings.
 //   observed / expected are totals over all quarters (tooltip only).
 //   opts.color      d3 color scale over log2(observed / expected)
+//   opts.caption    text centred under the cells
 //   opts.selected   label to highlight (row + column)
-//   opts.onSelect   (label) => void — axis label clicked
+//   opts.highlight  label to mark with lines from its labels to its
+//                   diagonal cell (the "Highlight country" dropdown)
+//   opts.onSelect   (label, axis) => void — axis label clicked; axis "row" | "col"
 //   opts.picked     Set of "row|col" connections to outline
+//   opts.pairHover  also outline the mirrored cell (col -> row) on hover
 //   opts.onPick     ("row|col") => void — cell clicked
 //   opts.onPickMany (["row|col", ...]) => void — rectangle dragged
 
@@ -16,6 +20,7 @@ import { ratioLabel } from "./deviation.js";
 const LABEL = 24;  // room for the 2-letter codes above and left of the cells
 const EDGE = 2;    // keeps the highlight stroke on the last row/column visible
 const BELOW = 8;   // page padding under the matrix
+const CAPTION = 24; // the caption line under the cells
 const BESIDE = 80; // vertical legend + gap to the right of the matrix
 const MIN_SIZE = 300;
 const tooltip = d3.select("#tooltip");
@@ -45,7 +50,7 @@ function fitSize(container) {
   const column = container.parentElement;
   const top = column.getBoundingClientRect().top + window.scrollY;
   const width = column.clientWidth - BESIDE - LABEL - EDGE;
-  const height = window.innerHeight - top - BELOW - LABEL - EDGE;
+  const height = window.innerHeight - top - BELOW - CAPTION - LABEL - EDGE;
   // on short windows (e.g. stacked phone layout) allow scrolling down to
   // the matrix rather than shrinking it below MIN_SIZE; never exceed width
   return Math.floor(Math.min(width, Math.max(MIN_SIZE, height)));
@@ -87,8 +92,8 @@ export function drawMatrix(container, { labels, method, deviation, observed, exp
   );
 
   const svg = d3.select(container).selectAll("svg").data([null]).join("svg")
-    .attr("viewBox", `0 0 ${size} ${size}`)
-    .attr("width", size).attr("height", size);
+    .attr("viewBox", `0 0 ${size} ${size + CAPTION}`)
+    .attr("width", size).attr("height", size + CAPTION);
   const g = svg.selectAll("g.plot").data([null]).join("g")
     .attr("class", "plot")
     .attr("transform", `translate(${LABEL},${LABEL})`);
@@ -109,11 +114,13 @@ export function drawMatrix(container, { labels, method, deviation, observed, exp
       }
       showTooltip(e, cellTooltip(d, method));
       drawCrosshair(g, x, d.row, d.col);
+      if (opts.pairHover) drawPairHover(g, x, d);
     })
     .on("mousemove", (e) => { if (!drag) moveTooltip(e); })
     .on("mouseleave", () => {
       tooltip.attr("hidden", true);
       drawCrosshair(g, x, opts.selected, opts.selected);
+      drawPairHover(g, x, null);
     })
     // press = start of a click or a drag; release decides which (see below)
     .on("mousedown", (e, d) => {
@@ -140,9 +147,9 @@ export function drawMatrix(container, { labels, method, deviation, observed, exp
     .join("text")
     .attr("class", `axis-label ${cls}`)
     .style("font-size", `${fontSize}px`)
-    .classed("active", (d) => d === opts.selected)
+    .classed("active", (d) => d === opts.selected || d === opts.highlight)
     .text((d) => d)
-    .on("click", (e, d) => opts.onSelect(d))
+    .on("click", (e, d) => opts.onSelect(d, cls))
     .on("mouseenter", (e, d) => showTooltip(e, `<b>${d}</b> · ${countryName(d)}`))
     .on("mousemove", moveTooltip)
     .on("mouseleave", () => tooltip.attr("hidden", true))
@@ -156,7 +163,23 @@ export function drawMatrix(container, { labels, method, deviation, observed, exp
     .attr("text-anchor", "start").attr("dominant-baseline", "middle")
     .attr("transform", (d) => `translate(${x(d) + x.bandwidth() / 2},-4) rotate(-90)`));
 
-  drawCrosshair(g, x, opts.selected, opts.selected);
+  drawResting(g, x, opts);
+
+  // caption centred under the cells (not under the row labels)
+  g.selectAll("text.matrix-caption").data([opts.caption ?? ""]).join("text")
+    .attr("class", "matrix-caption")
+    .attr("x", inner / 2).attr("y", inner + CAPTION - 6)
+    .attr("text-anchor", "middle")
+    .style("font-size", null)
+    .text((d) => d)
+    // shrink the text when the matrix is narrower than the caption
+    .each(function () {
+      const len = this.getComputedTextLength();
+      if (len > inner) {
+        const size = parseFloat(getComputedStyle(this).fontSize);
+        d3.select(this).style("font-size", `${(size * inner) / len}px`);
+      }
+    });
 }
 
 // ------------------------------------------------------ drag select
@@ -200,13 +223,37 @@ window.addEventListener("mouseup", () => {
   }
 });
 
-function drawCrosshair(g, x, row, col) {
+// pairwise mode: outline the hovered cell and its mirror (B -> A), the two
+// directions a click would pick
+function drawPairHover(g, x, d) {
+  const cells = d && d.row !== d.col
+    ? [{ row: d.row, col: d.col }, { row: d.col, col: d.row }] : [];
+  g.selectAll("rect.pair-hover").data(cells).join("rect")
+    .attr("class", "pair-hover")
+    .attr("x", (c) => x(c.col)).attr("y", (c) => x(c.row))
+    .attr("width", x.bandwidth()).attr("height", x.bandwidth())
+    .raise();
+}
+
+// Without hover: a selected country gets its full row and column; a
+// highlighted one gets its row and column only from the labels in to its
+// diagonal cell, an L that points at where the country sits.
+// The highlight L has its own rects, so the hover crosshair is drawn on
+// top of it rather than replacing it.
+function drawResting(g, x, opts) {
+  drawCrosshair(g, x, opts.selected, opts.selected);
+  const h = opts.highlight && x(opts.highlight) !== undefined ? opts.highlight : null;
+  drawCrosshair(g, x, h, h, true, "highlight-l");
+}
+
+function drawCrosshair(g, x, row, col, toDiagonal = false, cls = "crosshair") {
+  const full = x.range()[1];
   const data = row ? [
-    { x: 0, y: x(row), w: x.range()[1], h: x.bandwidth() },
-    { x: x(col), y: 0, w: x.bandwidth(), h: x.range()[1] },
+    { x: 0, y: x(row), w: toDiagonal ? x(col) + x.bandwidth() : full, h: x.bandwidth() },
+    { x: x(col), y: 0, w: x.bandwidth(), h: toDiagonal ? x(row) + x.bandwidth() : full },
   ] : [];
-  g.selectAll("rect.crosshair").data(data).join("rect")
-    .attr("class", "crosshair")
+  g.selectAll(`rect.${cls}`).data(data).join("rect")
+    .attr("class", cls)
     .attr("x", (d) => d.x).attr("y", (d) => d.y)
     .attr("width", (d) => d.w).attr("height", (d) => d.h);
 }

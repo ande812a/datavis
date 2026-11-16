@@ -2,8 +2,12 @@
   --bg: #f6f6f4;
   --text: #1d1d1b;
   --muted: #6b6b66;
-  --accent: #d6336c;
   --self: #d8d7d3;
+  --sidebar: #eeede9;  /* left column background */
+  --line: #d3d2cc;     /* quiet borders */
+  --track: #e2e1dc;    /* segmented control track */
+  --thumb: #ffffff;    /* selected segment */
+  color-scheme: light dark;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -13,6 +17,10 @@
     --text: #ececea;
     --muted: #9a9a94;
     --self: #2c2c2a;
+    --sidebar: #1d1d1b;
+    --line: #3a3a37;
+    --track: #262624;
+    --thumb: #46463f;
   }
 }
 
@@ -24,8 +32,17 @@ body {
   color: var(--text);
 }
 
-.topbar { margin-bottom: 24px; }
-.topbar h1 { margin: 0; font-size: 1.3rem; }
+.topbar { margin-bottom: 28px; }
+.topbar h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; letter-spacing: -0.01em; }
+.eyebrow {
+  margin: 0 0 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: var(--muted);
+}
 .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
 .banner {
   margin: 8px 0 0;
@@ -38,26 +55,46 @@ body {
 
 .layout {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 248px minmax(0, 1fr);
   gap: 16px;
   padding: 8px 24px;
   align-items: start; /* the panel's height must not shift the matrix */
 }
-.layout.has-picked { grid-template-columns: 220px minmax(0, 1fr) 360px; }
+.layout.has-picked { grid-template-columns: 248px minmax(0, 1fr) 360px; }
 
 @media (max-width: 960px) {
   .layout, .layout.has-picked { grid-template-columns: 1fr; padding: 16px; }
+  main.layout > .controls {
+    margin: -16px -16px 0; padding: 20px 16px;
+    min-height: 0; border-right: 0; border-bottom: 1px solid var(--line);
+  }
+  /* stacked: a horizontal line between the matrix and the horizon graphs */
+  /* pulled out over the layout's 16px padding so the line runs edge to edge */
+  .layout .horizon-panel {
+    border-top: 1px solid var(--muted);
+    margin-inline: -16px; padding: 16px 16px 0;
+    height: auto; max-height: calc(100vh - 16px); margin-bottom: 0;
+  }
 }
 
-.hint { margin: 16px 0 0; color: var(--muted); font-size: 0.8rem; line-height: 1.4; }
 
 /* horizon panel */
 .horizon-panel {
   align-self: start;
-  max-height: calc(100vh - 16px);
+  /* full window height (minus the layout's 8px top padding), so the divider
+     line reaches the bottom of the page even with only a few graphs */
+  height: calc(100vh - 8px);
+  margin-bottom: -8px;
   overflow-y: auto;
   scrollbar-gutter: stable; /* charts are sized before the scrollbar appears */
   padding-top: 8px;
+}
+/* the panel's header part sticks to the top of the scrolling panel; it
+   reaches up over the panel's 8px top padding so graphs don't show above it */
+.horizon-sticky {
+  position: sticky; top: -8px; z-index: 2;
+  margin-top: -8px; padding-top: 8px;
+  background: var(--bg);
 }
 .horizon-head { display: flex; align-items: center; justify-content: space-between; }
 .horizon-head h2 { margin: 0; }
@@ -71,12 +108,50 @@ body {
   padding: 2px 10px;
   cursor: pointer;
 }
-.horizon-panel .subtitle { margin: 6px 0 10px; font-size: 0.8rem; }
-.hkey { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 12px; font-size: 0.75rem; color: var(--muted); }
-.hkey-group { display: inline-flex; align-items: center; gap: 6px; }
-.hkey-group em { font-style: normal; }
-.hkey-item { display: inline-flex; align-items: center; gap: 4px; }
-.hkey-item i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+.horizon-panel .subtitle { margin: 4px 0 14px; font-size: 0.75rem; }
+
+/* colour range: label left, compact toggle right */
+.horizon-range {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-bottom: 12px;
+}
+.horizon-range .label { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+.horizon-range .seg { flex: 0 0 168px; padding: 2px; }
+.horizon-range .seg button { height: 22px; font-size: 0.72rem; }
+
+/* horizon key, laid out like a horizon row: "no data" in the label column,
+   the diverging bar over the plot area */
+.hkey {
+  display: grid; align-items: start;
+  margin-bottom: 16px; padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.7rem; color: var(--muted);
+}
+.hkey-scale { position: relative; }
+.hkey-bar { display: flex; height: 16px; border-radius: 3px; overflow: hidden; }
+.hkey-bar i {
+  flex: 1;
+  display: flex; align-items: center; justify-content: center;
+  font-style: normal; font-size: 0.62rem; font-weight: 600;
+  color: #fff; white-space: nowrap;
+}
+.hkey-bar i:nth-child(3) { box-shadow: inset -1px 0 var(--bg); } /* split at 1x */
+/* tick labels and the "no data" label share one baseline, 4px under the bar */
+.hkey-tick, .hkey-item b { font-size: 0.65rem; line-height: 12px; }
+.hkey-tick {
+  position: absolute; top: 20px;
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hkey-tick.mid { color: var(--text); font-weight: 600; }
+.hkey-sides {
+  display: grid; grid-template-columns: 1fr 1fr;
+  margin-top: 22px; color: var(--text); font-weight: 500;
+}
+.hkey-sides span { text-align: center; }
+.hkey-item { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; white-space: nowrap; }
+.hkey-item i { width: 16px; height: 16px; border-radius: 3px; display: block; }
 .hkey-item b { font-weight: 400; }
 #horizon svg { display: block; overflow: visible; }
 /* the year axis stays at the bottom of the scrolling panel */
@@ -98,54 +173,105 @@ body {
   color: var(--muted);
 }
 
-/* controls */
-.controls label { display: block; margin: 10px 0 4px; font-size: 0.9rem; }
-.controls select, .controls input[type="range"] { width: 100%; }
-.controls .label { display: block; margin: 14px 0 4px; font-size: 0.9rem; }
-.seg { display: flex; border: 1px solid var(--muted); border-radius: 6px; overflow: hidden; }
-.seg button {
-  flex: 1;
+/* controls: the left column is a full-height sidebar */
+.layout > .controls {
+  align-self: stretch;
+  margin: -8px 0 -8px -24px;  /* over the layout padding, to the page edges */
+  padding: 24px 20px 24px 24px;
+  min-height: 100vh;
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+}
+.controls h2 { margin-bottom: 4px; }
+.field { margin-top: 18px; }
+.controls label, .controls .label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.controls .hint { margin: 6px 0 0; font-size: 0.72rem; line-height: 1.35; color: var(--muted); }
+
+/* dropdowns: native list, own box and chevron */
+.controls select {
+  width: 100%;
+  height: 34px;
+  padding: 0 26px 0 10px;
   font: inherit;
   font-size: 0.85rem;
-  padding: 4px 0;
   color: var(--text);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 13px center, right 9px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  appearance: none;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.controls select:hover { border-color: var(--muted); }
+
+/* segmented toggles: a track with a raised selected segment */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--track);
+  border-radius: 9px;
+}
+.seg button {
+  flex: 1;
+  height: 28px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--muted);
   background: none;
   border: 0;
+  border-radius: 6px;
   cursor: pointer;
+  transition: background-color 120ms, color 120ms;
 }
-.seg button + button { border-left: 1px solid var(--muted); }
-.seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
-#method-hint { margin-top: 8px; }
-
-.stats {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  margin: 20px 0 0;
-  font-size: 0.9rem;
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--thumb);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
 }
-.stats dt { color: var(--muted); }
-.stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+.controls select:focus-visible, .seg button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
 
 /* matrix */
-.matrix-wrap {
+.matrix-wrap { min-width: 0; }
+.matrix-caption { fill: var(--muted); font-size: 0.9rem; }
+.matrix-row {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 8px;
-  min-width: 0;
 }
 #matrix svg, #legend svg { display: block; }
 .axis-label { font-size: 10px; fill: var(--text); cursor: pointer; }
-.axis-label.active { fill: var(--accent); font-weight: 600; }
+/* a pinned country: its labels bold, the others faded, so it stands out
+   without a colour of its own */
+.axis-label.active { fill: var(--text); font-weight: 700; }
+.plot:has(.axis-label.active) .axis-label:not(.active) { fill: var(--muted); opacity: 0.6; }
 .legend-title { font-size: 11px; fill: var(--muted); }
 .legend-nodata { font-size: 10px; fill: var(--text); }
 .cell.self { fill: var(--self); } /* diagonal: no link to itself */
 /* white outlines with a dark halo, so they show on near-white cells too */
-.drag-box, .picked, .crosshair { filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9)); pointer-events: none; }
+.drag-box, .picked, .crosshair, .highlight-l, .pair-hover { filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9)); pointer-events: none; }
 .drag-box { fill: rgb(255 255 255 / 0.15); stroke: #fff; stroke-width: 1.5; stroke-dasharray: 4 3; }
 .picked { fill: none; stroke: #fff; stroke-width: 2; }
-.crosshair { fill: none; stroke: #fff; stroke-width: 1.5; }
+.crosshair, .highlight-l { fill: none; stroke: #fff; stroke-width: 1.5; }
+.pair-hover { fill: none; stroke: #fff; stroke-width: 2; }
 
 /* tooltip */
 .tooltip {
