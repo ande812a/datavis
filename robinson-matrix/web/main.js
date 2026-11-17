@@ -82,7 +82,7 @@ function currentEntry() {
 // --------------------------------------------------------- controls
 function initControls() {
   const ks = [...new Set(state.data.matrices.map((m) => m.k))].sort((a, b) => a - b);
-  state.k = ks.includes(20) ? 20 : ks[0];
+  state.k = ks.includes(100) ? 100 : ks.at(-1);
 
   d3.select("#k-select")
     .selectAll("option")
