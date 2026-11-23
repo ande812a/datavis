@@ -7,8 +7,8 @@
 //   opts.color      d3 color scale over log2(observed / expected)
 //   opts.caption    text centred under the cells
 //   opts.selected   label to highlight (row + column)
-//   opts.highlight  label to mark with lines from its labels to its
-//                   diagonal cell (the "Highlight country" dropdown)
+//   opts.highlight  label to mark with its full row and column
+//                   (the "Highlight country" dropdown)
 //   opts.onSelect   (label, axis) => void — axis label clicked; axis "row" | "col"
 //   opts.picked     Set of "row|col" connections to outline
 //   opts.pairHover  also outline the mirrored cell (col -> row) on hover
@@ -235,15 +235,13 @@ function drawPairHover(g, x, d) {
     .raise();
 }
 
-// Without hover: a selected country gets its full row and column; a
-// highlighted one gets its row and column only from the labels in to its
-// diagonal cell, an L that points at where the country sits.
-// The highlight L has its own rects, so the hover crosshair is drawn on
-// top of it rather than replacing it.
+// Without hover: a selected country and a highlighted one both get their
+// full row and column. The highlight has its own rects, so the hover
+// crosshair is drawn on top of it rather than replacing it.
 function drawResting(g, x, opts) {
   drawCrosshair(g, x, opts.selected, opts.selected);
   const h = opts.highlight && x(opts.highlight) !== undefined ? opts.highlight : null;
-  drawCrosshair(g, x, h, h, true, "highlight-l");
+  drawCrosshair(g, x, h, h, false, "highlight-l");
 }
 
 function drawCrosshair(g, x, row, col, toDiagonal = false, cls = "crosshair") {
