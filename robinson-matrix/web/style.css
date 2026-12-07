@@ -34,15 +34,6 @@ body {
 
 .topbar { margin-bottom: 28px; }
 .topbar h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; letter-spacing: -0.01em; }
-.eyebrow {
-  margin: 0 0 6px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  text-transform: uppercase;
-  color: var(--muted);
-}
 .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
 .banner {
   margin: 8px 0 0;

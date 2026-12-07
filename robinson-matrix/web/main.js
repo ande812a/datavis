@@ -1,4 +1,4 @@
-// Robinson Matrix Explorer — entry point.
+// Visualizing GitHub Collaborations — entry point.
 //
 // Data contract (written by ../export_pooled.py): one matrix per (K, method)
 // pooling every quarter.
