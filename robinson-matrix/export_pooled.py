@@ -12,8 +12,9 @@ Writes web/data/pooled.json with two variants per K:
 Expected is computed per quarter as out_i * in_j / total, as in
 robvis.expected_normalize, so every quarter is compared with its own totals.
 The top K economies are ranked on raw volume summed over all quarters.
-Each variant is seriated on its own symmetric deviation, shifted to [0, 6]
-(the spectral start needs non-negative weights). The exported "deviation"
+Each variant is seriated on its own symmetric deviation with one
+simulated-annealing run on the AR loss, starting from the top-K ranking.
+The exported "deviation"
 (cell colour) is the same measure without the +-3 clamp, so the page can
 fit its colour range to the data; missing quarters still count as -3.
 
@@ -80,11 +81,10 @@ def pooled_deviation(obs, exp, method: str, clamp: bool = True) -> np.ndarray:
 
 
 def seriation_input(dev: np.ndarray, labels) -> pd.DataFrame:
-    """Symmetric deviation shifted to [0, 6]; pairs never observed count as
-    the minimum (the loss needs a value in every cell)."""
+    """Symmetric deviation; pairs never observed count as the minimum (the
+    loss needs a value in every cell). The loss never reads the diagonal."""
     d = np.nan_to_num(dev, nan=-MAX_DOUBLINGS)
-    S = (d + d.T) / 2 + MAX_DOUBLINGS
-    np.fill_diagonal(S, 2 * MAX_DOUBLINGS)  # loss never reads the diagonal
+    S = (d + d.T) / 2
     return pd.DataFrame(S, index=labels, columns=labels)
 
 
@@ -107,7 +107,6 @@ def main() -> None:
     p.add_argument("--methods", nargs="+", choices=["mean", "sum"],
                    default=["mean", "sum"])
     p.add_argument("--iters", type=int, default=20000)
-    p.add_argument("--restarts", type=int, default=3)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--eu-mode", choices=["group", "members", "both"],
                    default="members")
@@ -132,7 +131,7 @@ def main() -> None:
             labels = [codes[i] for i in top]
             jobs.append((method, k, seriation_input(dev[np.ix_(top, top)], labels)))
 
-    kw = dict(n_iter=a.iters, restarts=a.restarts, seed=a.seed,
+    kw = dict(n_iter=a.iters, seed=a.seed,
               orient=tuple(a.orient))
     with ProcessPoolExecutor(max_workers=a.jobs) as pool:
         # largest K first, so the slow jobs don't end up last in the queue

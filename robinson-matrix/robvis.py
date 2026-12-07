@@ -1,7 +1,7 @@
 """Robinson-style seriation of GitHub Innovation Graph collaborators.
 
 Pipeline: filter -> (normalize) -> symmetrize -> top-K -> cosine affinity
--> spectral init -> simulated annealing on the Anti-Robinson (AR) loss
+-> simulated annealing on the Anti-Robinson (AR) loss
 -> heatmap.
 
 Expected CSV columns: weight, source, destination, year, quarter (int).
@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import sys
 from functools import lru_cache
-from typing import Iterable, Sequence
+from typing import Iterable
 
 import numpy as np
 import pandas as pd
@@ -165,15 +165,6 @@ def _loss_for_order(S: np.ndarray, order: np.ndarray) -> float:
 
 
 # --------------------------------------------------------- optimization
-def spectral_order(S: np.ndarray) -> np.ndarray:
-    """Initial order from the Fiedler vector of L = D - W (W = S, no diag)."""
-    W = S.copy()
-    np.fill_diagonal(W, 0.0)
-    L = np.diag(W.sum(axis=1)) - W
-    _, vecs = np.linalg.eigh(L)
-    return np.argsort(vecs[:, 1])  # 2nd-smallest eigenvalue
-
-
 def anneal(
     S: np.ndarray,
     init: np.ndarray,
@@ -222,43 +213,22 @@ def anneal(
 
 def seriate(
     S: pd.DataFrame,
-    init_order: Sequence[str] | None = None,
     n_iter: int = 20000,
-    restarts: int = 3,
     seed: int = 42,
     orient: tuple[str, str] | None = None,
 ) -> tuple[pd.DataFrame, list[str], float]:
-    """Reorder S toward a Robinson form.
+    """Reorder S toward a Robinson form: one simulated-annealing run on the
+    AR loss, starting from the order S comes in (for the exports: the top-K
+    ranking by volume).
 
-    init_order: optional labels (e.g. previous quarter's order) used as an
-    additional starting point; the spectral order is always tried too.
     orient: optional (a, b); the final order is flipped, if needed, so that
     a comes before b. The loss is unchanged by flipping.
-    Each start has its own RNG derived from `seed`, so the result of the
-    first start does not depend on `restarts`.
     Returns (reordered_matrix, labels_in_order, final_loss).
     """
     M = S.values
     labels = list(S.index)
-    children = np.random.SeedSequence(seed).spawn(restarts + 2)
-    perm_rng = np.random.default_rng(children[0])
-
-    starts = [spectral_order(M)]
-    if init_order is not None:
-        pos = {l: i for i, l in enumerate(labels)}
-        known = [pos[l] for l in init_order if l in pos]
-        known_set = set(known)
-        rest = [i for i in range(len(labels)) if i not in known_set]
-        starts.append(np.array(known + rest))
-    for _ in range(max(restarts - 1, 0)):
-        starts.append(perm_rng.permutation(len(labels)))
-
-    best, best_loss = None, np.inf
-    for s, child in zip(starts, children[1:]):
-        order, loss = anneal(M, s, n_iter=n_iter,
-                             rng=np.random.default_rng(child))
-        if loss < best_loss:
-            best, best_loss = order, loss
+    best, best_loss = anneal(M, np.arange(len(labels)), n_iter=n_iter,
+                             rng=np.random.default_rng(seed))
 
     if orient is not None:
         a, b = orient
@@ -300,33 +270,25 @@ def build_similarity(
 
 def run_slice(
     df: pd.DataFrame, year: int = 2026, quarter: int = 1, k: int = 40,
-    init_order: Sequence[str] | None = None, n_iter: int = 20000,
-    restarts: int = 3, seed: int = 42,
+    n_iter: int = 20000, seed: int = 42,
     eu_mode: str = "members", drop: Iterable[str] = (),
     normalize: str = "expected",
     orient: tuple[str, str] | None = None,
 ) -> tuple[pd.DataFrame, list[str], float]:
     """Full pipeline for one quarter."""
     S = build_similarity(df, year, quarter, k, eu_mode, drop, normalize)
-    return seriate(S, init_order, n_iter, restarts, seed, orient)
+    return seriate(S, n_iter, seed, orient)
 
 
 def run_periods(
     df: pd.DataFrame, periods: Iterable[tuple[int, int]], k: int = 40,
-    warm_start: bool = False, **kw,
+    **kw,
 ) -> dict[tuple[int, int], tuple[pd.DataFrame, list[str], float]]:
     """Run several (year, quarter) periods.
 
-    warm_start=True seeds each period with the previous order (stability).
     Extra keyword args (eu_mode, drop, normalize, orient, ...) are forwarded.
     """
-    results, prev = {}, None
-    for year, q in periods:
-        res = run_slice(df, year, q, k,
-                        init_order=prev if warm_start else None, **kw)
-        results[(year, q)] = res
-        prev = res[1]
-    return results
+    return {(year, q): run_slice(df, year, q, k, **kw) for year, q in periods}
 
 
 # -------------------------------------------------------------- plotting
@@ -357,7 +319,6 @@ def main() -> None:
     p.add_argument("--quarter", type=int, default=1)
     p.add_argument("--k", type=int, default=40)
     p.add_argument("--iters", type=int, default=20000)
-    p.add_argument("--restarts", type=int, default=3)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--eu-mode", choices=["group", "members", "both"],
                    default="members")
@@ -372,7 +333,7 @@ def main() -> None:
 
     df = pd.read_csv(a.csv)
     S, order, loss = run_slice(
-        df, a.year, a.quarter, a.k, n_iter=a.iters, restarts=a.restarts,
+        df, a.year, a.quarter, a.k, n_iter=a.iters,
         seed=a.seed, eu_mode=a.eu_mode, drop=a.drop,
         normalize=a.normalize, orient=tuple(a.orient) if a.orient else None,
     )

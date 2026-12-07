@@ -7,7 +7,7 @@ expected = out_i * in_j / E over all economies, as in expected_normalize.
 
 --order deviation (default) seriates on what the page colours: the mean of
 log2(observed / expected) over both directions, clamped to +-3 doublings
-and shifted to [0, 6] (the spectral start needs non-negative weights).
+(one annealing run on the AR loss, from the top-K ranking).
 --order cosine seriates on robvis' cosine similarity of PPMI profiles.
 
 Usage:
@@ -44,7 +44,7 @@ MAX_DOUBLINGS = 3
 
 def deviation_similarity(A: pd.DataFrame, E: pd.DataFrame,
                          labels) -> pd.DataFrame:
-    """Symmetric log2(observed / expected) for `labels`, shifted to [0, 6].
+    """Symmetric log2(observed / expected) for `labels`.
 
     Observed 0 and expected 0 both count as the minimum, as on the page.
     """
@@ -54,8 +54,7 @@ def deviation_similarity(A: pd.DataFrame, E: pd.DataFrame,
         dev = np.where((obs > 0) & (exp > 0), np.log2(obs / exp),
                        -MAX_DOUBLINGS)
     dev = np.clip(dev, -MAX_DOUBLINGS, MAX_DOUBLINGS)
-    S = (dev + dev.T) / 2 + MAX_DOUBLINGS
-    np.fill_diagonal(S, 2 * MAX_DOUBLINGS)  # loss never reads the diagonal
+    S = (dev + dev.T) / 2  # the loss never reads the diagonal
     return pd.DataFrame(S, index=labels, columns=labels)
 
 
@@ -70,7 +69,6 @@ def export(df: pd.DataFrame, year: int, quarter: int, ks, **kw) -> list:
         if kw["order"] == "deviation":
             S = deviation_similarity(A, E, list(S.index))
         S_ann, labels, loss = seriate(S, n_iter=kw["iters"],
-                                      restarts=kw["restarts"],
                                       seed=kw["seed"], orient=kw["orient"])
         out.append({
             "year": year, "quarter": quarter, "k": k,
@@ -94,7 +92,6 @@ def main() -> None:
     p.add_argument("--ks", type=int, nargs="+",
                    default=list(range(10, 101, 10)))
     p.add_argument("--iters", type=int, default=20000)
-    p.add_argument("--restarts", type=int, default=3)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--eu-mode", choices=["group", "members", "both"],
                    default="members")
@@ -110,7 +107,7 @@ def main() -> None:
 
     df = pd.read_csv(a.csv)
     entries = export(df, a.year, a.quarter, a.ks, iters=a.iters,
-                     restarts=a.restarts, seed=a.seed, eu_mode=a.eu_mode,
+                     seed=a.seed, eu_mode=a.eu_mode,
                      drop=a.drop, normalize=a.normalize, order=a.order,
                      orient=tuple(a.orient) if a.orient else None)
     out = Path(a.out)
