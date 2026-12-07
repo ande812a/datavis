@@ -258,8 +258,8 @@ function render() {
   d3.selectAll("#mode-toggle button")
     .attr("aria-pressed", (d, i, nodes) => String(nodes[i].dataset.mode === state.mode));
   d3.select("#mode-hint").text(state.mode === "pair"
-    ? "A click shows both directions, A → B and B → A."
-    : "A click shows only the clicked direction, A → B.");
+    ? "A click shows both directions."
+    : "A click shows only the clicked direction.");
   d3.select("#method-hint").text(state.method === "sum"
     ? "Total observed ÷ total expected; busy quarters weigh more."
     : "Average of the quarterly ratios; every quarter counts equally.");
