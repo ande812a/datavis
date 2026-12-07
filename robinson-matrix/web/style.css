@@ -150,6 +150,7 @@ body {
 #horizon-axis svg { display: block; }
 .hlabel { font-size: 9px; fill: var(--text); cursor: pointer; }
 .hlabel:hover { text-decoration: line-through; }
+.hnew { fill: #5fb4f0; pointer-events: none; } /* newly picked row */
 .hhit { fill: transparent; cursor: crosshair; }
 .hmissing { fill: var(--self); }
 .hguide { stroke: var(--text); stroke-width: 1; pointer-events: none; }

@@ -31,6 +31,8 @@ const state = {
   selectedAxis: "row", // where it was clicked: "row" (outgoing) | "col" (incoming)
   highlight: null,   // dropdown country: marked in the matrix, nothing picked
   picked: [],        // selected connections "A|B", in click order
+  fresh: new Set(),  // picked from the matrix cells and not yet looked at in
+                     // the horizon panel: marked with a dot there
   mode: "pair",      // "pair": a pick shows both directions; "single": only A -> B
 };
 
@@ -126,6 +128,7 @@ function initControls() {
 
   d3.select("#clear-picked").on("click", () => {
     state.picked = [];
+    state.fresh.clear();
     state.selected = null;
     render();
   });
@@ -147,19 +150,32 @@ function selectCountry(label, labels, axis = state.selectedAxis) {
     state.picked = labels.filter((o) => o !== label)
       .map((o) => (axis === "col" ? `${o}|${label}` : `${label}|${o}`));
   }
+  // the whole list is replaced, so every row would be new: no dots
+  state.fresh.clear();
   render();
 }
 
 function togglePicked(key) {
-  state.picked = state.picked.includes(key)
-    ? state.picked.filter((k) => k !== key)
-    : [...state.picked, key];
+  if (state.picked.includes(key)) {
+    state.picked = state.picked.filter((k) => k !== key);
+    state.fresh.delete(key);
+  } else {
+    state.picked = [...state.picked, key];
+    state.fresh.add(key);
+  }
   render();
 }
 
 function addPicked(keys) {
-  state.picked = [...state.picked, ...keys.filter((k) => !state.picked.includes(k))];
+  const added = keys.filter((k) => !state.picked.includes(k));
+  state.picked = [...state.picked, ...added];
+  added.forEach((k) => state.fresh.add(k));
   render();
+}
+
+// the group's rows have been hovered: drop its "new" dot
+function seenGroup(group) {
+  for (const r of group.rows) state.fresh.delete(r.key);
 }
 
 // The picked connections as horizon groups.
@@ -197,6 +213,8 @@ function pickedGroups() {
 // connection removes only itself
 function removeGroup(id) {
   const [x, y] = id.split("|");
+  state.fresh.delete(`${x}|${y}`);
+  state.fresh.delete(`${y}|${x}`);
   state.picked = state.mode === "single"
     ? state.picked.filter((k) => k !== id)
     : state.picked.filter((k) => k !== `${x}|${y}` && k !== `${y}|${x}`);
@@ -247,6 +265,8 @@ function renderHorizon() {
     countryName,
     range: { lo, hi },
     onRemove: removeGroup,
+    isFresh: (g) => g.rows.some((r) => state.fresh.has(r.key)),
+    onSeen: seenGroup,
   });
 }
 

@@ -15,6 +15,9 @@
 //   opts.axis       element for the year axis (kept at the panel bottom)
 //   opts.range      { lo, hi }: colour limits in doublings (lo < 0 < hi)
 //   opts.onRemove   (group key) => void
+//   opts.isFresh    (group) => bool — newly picked in the matrix: a light
+//                   blue dot left of its label until the row is hovered
+//   opts.onSeen     (group) => void — a fresh group's row was hovered
 //   opts.countryName (code) => string
 //
 // drawHorizonKey(container, range)
@@ -27,6 +30,8 @@ const ROW_GAP = 1;
 const PAIR_GAP = 8;
 const SINGLE_GAP = 3;
 const LABEL_W = 64;
+const DOT_R = 2.5;   // "new" dot, left of the label
+const DOT_W = 8;     // room for the dot before the label text
 const AXIS_H = 20;
 
 const tooltip = d3.select("#tooltip");
@@ -86,8 +91,12 @@ export function drawHorizon(container, groups, periods, opts) {
   // stack the groups top to bottom; pairs get a wider gap than single rows
   let top = 0;
   const series = groups.flatMap((g) => {
+    const fresh = opts.isFresh?.(g) ?? false;
     const rows = g.rows.map((s, si) => ({
       ...s, group: g.key, inPair: g.rows.length > 1, y: top + si * ROW_H,
+      // one dot per group, centred on its rows, drawn with the first row
+      dot: fresh && si === 0 ? (g.rows.length * ROW_H - ROW_GAP) / 2 : null,
+      seen: () => { if (fresh) opts.onSeen(g); },
     }));
     top += g.rows.length * ROW_H + (g.rows.length > 1 ? PAIR_GAP : SINGLE_GAP);
     return rows;
@@ -111,14 +120,22 @@ export function drawHorizon(container, groups, periods, opts) {
   // label "A → B"; click removes its group (both directions of a pair)
   rows.selectAll("text.hlabel").data((d) => [d]).join("text")
     .attr("class", "hlabel")
-    .attr("x", 0).attr("y", ROW_H / 2).attr("dominant-baseline", "middle")
+    .attr("x", DOT_W).attr("y", ROW_H / 2).attr("dominant-baseline", "middle")
     .text((d) => `${d.src} → ${d.dst}`)
-    .on("mouseenter", (e, d) => showTip(e,
-      `<b>${opts.countryName(d.src)} → ${opts.countryName(d.dst)}</b><br>` +
-      `<span class="muted">click to remove this ${d.inPair ? "pair" : "connection"}</span>`))
+    .on("mouseenter", (e, d) => {
+      markSeen(svg, d);
+      showTip(e,
+        `<b>${opts.countryName(d.src)} → ${opts.countryName(d.dst)}</b><br>` +
+        `<span class="muted">click to remove this ${d.inPair ? "pair" : "connection"}</span>`);
+    })
     .on("mousemove", moveTip)
     .on("mouseleave", hideTip)
     .on("click", (e, d) => { hideTip(); opts.onRemove(d.group); });
+
+  // "new" dot: newly picked in the matrix, gone once the row is hovered
+  rows.selectAll("circle.hnew").data((d) => (d.dot === null ? [] : [d])).join("circle")
+    .attr("class", "hnew")
+    .attr("cx", DOT_R + 0.5).attr("cy", (d) => d.dot).attr("r", DOT_R);
 
   const plot = rows.selectAll("g.hplot").data((d) => [d]).join("g")
     .attr("class", "hplot")
@@ -158,6 +175,7 @@ export function drawHorizon(container, groups, periods, opts) {
 
   plot.selectAll("rect.hhit").data((d) => [d]).join("rect")
     .attr("class", "hhit").attr("width", plotW).attr("height", ROW_H)
+    .on("mouseenter", (e, d) => markSeen(svg, d))
     .on("mousemove", (e, d) => {
       const [mx] = d3.pointer(e);
       const i = Math.max(0, Math.min(periods.length - 1, Math.round(x.invert(mx))));
@@ -179,6 +197,12 @@ export function drawHorizon(container, groups, periods, opts) {
       .tickFormat((i) => periods[i].slice(0, 4))
       .tickSize(3))
     .call((g) => g.select(".domain").remove());
+}
+
+// drop the group's dot without redrawing the panel
+function markSeen(svg, d) {
+  d.seen();
+  svg.selectAll("circle.hnew").filter((r) => r.group === d.group).remove();
 }
 
 function seriesTip(d, i, periods) {
