@@ -285,7 +285,7 @@ function render() {
   renderHorizon();
   drawMatrix(document.getElementById("matrix"), entry, {
     color,
-    caption: `${periods[0]} – ${periods.at(-1)}, ${state.method === "sum" ? "sum" : "mean"} of ${periods.length} quarters`,
+    caption: `${state.method === "sum" ? "Sum" : "Mean value"} of quarters between ${periods[0]} – ${periods.at(-1)}`,
     selected: state.selected,
     highlight: state.highlight,
     onSelect: (label, axis) => selectCountry(label, entry.labels, axis),
