@@ -32,7 +32,8 @@ const state = {
   highlight: null,   // dropdown country: marked in the matrix, nothing picked
   picked: [],        // selected connections "A|B", in click order
   fresh: new Set(),  // picked from the matrix cells and not yet looked at in
-                     // the horizon panel: marked with a dot there
+                     // the horizon panel: marked with a dot there for
+                     // FRESH_MS or until the row is hovered
   mode: "pair",      // "pair": a pick shows both directions; "single": only A -> B
 };
 
@@ -161,7 +162,7 @@ function togglePicked(key) {
     state.fresh.delete(key);
   } else {
     state.picked = [...state.picked, key];
-    state.fresh.add(key);
+    markFresh([key]);
   }
   render();
 }
@@ -169,8 +170,25 @@ function togglePicked(key) {
 function addPicked(keys) {
   const added = keys.filter((k) => !state.picked.includes(k));
   state.picked = [...state.picked, ...added];
-  added.forEach((k) => state.fresh.add(k));
+  markFresh(added);
   render();
+}
+
+// newly picked connections get a dot for FRESH_MS
+const FRESH_MS = 10000;
+function markFresh(keys) {
+  keys.forEach((k) => state.fresh.add(k));
+  setTimeout(() => {
+    keys.forEach((k) => state.fresh.delete(k));
+    fadeStaleDots();
+  }, FRESH_MS);
+}
+
+// fade out the dots of groups with no fresh row left, without a redraw
+function fadeStaleDots() {
+  d3.selectAll("#horizon circle.hnew")
+    .filter((d) => !(d.inPair ? [d.key, `${d.dst}|${d.src}`] : [d.key]).some((k) => state.fresh.has(k)))
+    .transition().duration(400).attr("opacity", 0).remove();
 }
 
 // the group's rows have been hovered: drop its "new" dot
