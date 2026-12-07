@@ -157,7 +157,7 @@ body {
 /* the year axis stays at the bottom of the scrolling panel */
 #horizon-axis { position: sticky; bottom: 0; background: var(--bg); padding-bottom: 4px; }
 #horizon-axis svg { display: block; }
-.hlabel { font-size: 11px; fill: var(--text); cursor: pointer; }
+.hlabel { font-size: 9px; fill: var(--text); cursor: pointer; }
 .hlabel:hover { text-decoration: line-through; }
 .hhit { fill: transparent; cursor: crosshair; }
 .hmissing { fill: var(--self); }
