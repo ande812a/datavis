@@ -1,60 +1,42 @@
-% Design decisions in the explorer, each tied to a lecture principle.
-% Needs: \usepackage{booktabs, tabularx, amsmath}
-%        \usepackage[table]{xcolor}
-% Lecture numbers (L01-L13) refer to the DataVis Fall 2026 slides.
+% Table 2: design decisions along the visualization pipeline.
+% Needs: \usepackage{booktabs, tabularx}  \usepackage[table]{xcolor}
+% Citation keys are in references.bib.
 \begin{table*}[t]
 \centering
 \small
-\renewcommand{\arraystretch}{1.12}
-\newcommand{\stage}[1]{\rowcolor{gray!15}\multicolumn{2}{@{}l@{}}{\textbf{#1}}\\}
+\renewcommand{\arraystretch}{1.15}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
-\textbf{Decision in the explorer} & \textbf{Principle (lecture) and reference} \\
+\textbf{Decision in the visualization} & \textbf{Principle (lecture) and reference} \\
 \midrule
-\stage{Data analysis --- raw data $\rightarrow$ prepared data (Card et al., 1999; Haber \& McNabb, 1990)}
-Quarterly collaborator counts between economies from the GitHub Innovation Graph, 2020~Q1--2026~Q2; the EU aggregate is removed, so no collaboration is counted twice, and links to oneself are set to 0
-  & The three stages of data preprocessing; duplicate and contradicting entries (L06) (Kandel et al., 2011) \\
-Each directed link is compared with what the sizes of the two economies predict: $\mathit{EXP}^t(X,Y) = X^t_{\mathit{out}} \cdot Y^t_{\mathit{in}} / E^t$, shown as $\log_2(\mathit{OBS}/\mathit{EXP})$ in doublings, so large economies do not dominate the matrix
-  & Expectation of connecting edges (L11) (van Ham et al., 2009); normalise before comparing (L03) \\
-A link with no collaboration in a quarter is never imputed: it counts as $1/8\times$ in the ordering and is grey ``no data'' in every view; quarters where nothing is expected are skipped
-  & Imputation vs.\ amputation; explicit encoding of missing values (L06) (Kandel et al., 2011; Theus et al., 1997) \\
-The 26 quarters are pooled by Mean (every quarter counts equally) or Sum (busy quarters weigh more), chosen in the sidebar
-  & Aggregation as data reduction (L06) (Elmqvist \& Fekete, 2010) \\
-\stage{Filtering --- prepared data $\rightarrow$ focus data}
-Top-$K$ keeps the $K$ economies with the most collaboration (in + out, all quarters), $K = 10, 20, \dots, 100$
-  & Overview first, zoom and filter (L04) (Shneiderman, 1996) \\
-Only the connections picked in the matrix reach the horizon panel: a cell, a dragged rectangle, or a country label for all of its outgoing (row) or incoming (column) links
-  & Details on demand (L04) (Shneiderman, 1996); brushing as user-driven selection (L04) (Koytek et al., 2017) \\
-\stage{Mapping --- focus data $\rightarrow$ geometric data}
-An adjacency matrix rather than a node-link diagram: up to 100 economies with nearly every pair connected, and the questions are about the links
-  & Matrix visualizations for dense graphs and edge-centric tasks (L11) (Henry et al., 2007; Elmqvist et al., 2008) \\
-Rows and columns are ordered towards a Robinson matrix by minimising the AR(s) loss with simulated annealing, so economies that collaborate more than expected form blocks along the diagonal
-  & Ordering a matrix representation; Robinson cost functions (L11) (Wu et al., 2008); simulated annealing (L11) \\
-Matrix colour: viridis with $1\times$ fixed in the middle, each side stretched to a percentile of the data (1--99, 5--95 or 10--90)
-  & Effectiveness of colour for ordered data (L02) (Mackinlay, 1986; Munzner, 2014); diverging colour scales (L02) \\
-Horizon graphs for the picked connections over the 26 quarters: three bands per side, ColorBrewer reds above and blues below expected
-  & Many time series as horizon graphs (L09) (Perin et al., 2013); diverging colour scales, ColorBrewer (L02) \\
-\stage{Rendering --- geometric data $\rightarrow$ image}
-The diagonal, links never observed and quarters without data are grey, outside the colour scale
-  & Explicit encoding of missingness (L06) (Theus et al., 1997) \\
-White outlines with a thin dark halo for the crosshair, picks and highlighted country, so they show on dark and light cells; a pinned country's labels are bold and the others dimmed
-  & Highlighting and dimming to (de-)emphasise (L04) \\
-Horizon rows at half height; the two directions of a pair sit close together with a wider gap to the next pair; one shared year axis stays at the bottom
-  & Gestalt principles of grouping, proximity (L02); horizon graphs save vertical space (L09) (Perin et al., 2013) \\
-\stage{Interaction --- feeding back into every stage (Card et al., 1999; Haber \& McNabb, 1990)}
-Hover a cell for observed, expected and their ratio with a crosshair over its row and column; hover a quarter for its values with a guide line through all horizon rows
-  & Overview first, details on demand (L04) (Shneiderman, 1996) \\
-Picks in the matrix are outlined there and added to the horizon panel, where a new row is marked with a dot for 10~s; Pairwise shows both directions, Single only the one clicked
-  & Multiple coordinated views; brushing and linking (L04) (Wang Baldonado et al., 2000; Koytek et al., 2017) \\
-Mean/Sum changes the prepared data; Top-$K$ and picks change the focus data; the colour range changes the mapping; hover changes the rendering
-  & Interaction reaches back into each stage of the pipeline (L01) (Card et al., 1999) \\
-\stage{Tasks $\rightarrow$ knowledge (Andrienko \& Andrienko, 2006; Keim et al., 2008)}
-Every view answers written-down tasks, from the whole matrix (which blocks exist) down to one connection over time (is a block stable or driven by a few quarters)
-  & Task framework (L05) (Andrienko \& Andrienko, 2006); information seeking mantra (L04) (Shneiderman, 1996) \\
-The computer finds the ordering; the user judges whether a block is meaningful, e.g.\ a region or a shared language
-  & Visual analytics: automated analysis plus interactive visualization; Keim's ability matrix (L13) (Keim et al., 2008) \\
+\rowcolor{gray!15}\multicolumn{2}{@{}l@{}}{\textbf{Data analysis --- raw data $\rightarrow$ prepared data}} \\
+Analyzing the dataset and defining data types; calculating deviation; calculating order of economies; economy amount accommodates efficiency
+  & Data content vs.\ data context (L05) \cite{schulz2017}; scales of measurement (L05) \cite{stevens1946}; data profiling (L06) \cite{kandel2011}; expectation of connecting edges (L11) \cite{vanham2009}; Robinson ordering (L11) \cite{henry2008, wu2008}; efficiency (L02) \\
+\rowcolor{gray!15}\multicolumn{2}{@{}l@{}}{\textbf{Filtering --- prepared data $\rightarrow$ focus data}} \\
+Aggregate data for overview, left side controls for filtering / semantic zoom, temporal view for detailed history of relation
+  & Overview first, zoom and filter, then details on demand (L04) \cite{shneiderman1996eyes}; data transformation (L06) \cite{kandel2011} \\
+Matrix overview is separate from detailed horizon graph
+  & Overview + detail (L04) \\
+Going from viewing to exploring the data by selecting points of interest
+  & Possibility of adjusting the visualization; possibility for issuing visual queries (L04) \\
+\rowcolor{gray!15}\multicolumn{2}{@{}l@{}}{\textbf{Mapping --- focus data $\rightarrow$ geometric data}} \\
+Marks: areas; channels: position, color (luminance, hue)
+  & Marks \& channels (L02) \cite{munzner2014}; channel ranking per data type; effectiveness / expressiveness (L02) \cite{mackinlay1986} \\
+Similarity in color; viridis color scale in view 1; segmented seismic color scale in view 2
+  & Gestalt principles (L02); sequential, multi-hue color scale (L02); segmented color coding \cite{tominski2008} \\
+Seriated matrix; applying Robinson ordering; applying order of economies; relation over time
+  & Matrix visualization (L11); Robinson ordering \cite{henry2008, wu2008}; horizon graphs (L09) \cite{perin2013} \\
+\rowcolor{gray!15}\multicolumn{2}{@{}l@{}}{\textbf{Rendering --- geometric data $\rightarrow$ image data}} \\
+Proximity; country amount in the matrix; matrix size accommodates effectiveness; grey color for missing data values
+  & Gestalt principles (L02); effectiveness (L02) \cite{mackinlay1986}; data amputation (L06) \cite{kandel2011} \\
+\rowcolor{gray!15}\multicolumn{2}{@{}l@{}}{\textbf{Interaction --- feedback to each stage above}} \\
+Color range picker (views 1 + 2); semantic zoom of top-$k$ economies; Mean/Sum picker; click individual cells (view 1); hold-and-drag for multiple selection (view 1); highlight country/countries on hover; direct plain labelling on hover (views 1 + 2); hover for comparison line (view 2)
+  & Task-driven color coding (L02) \cite{tominski2008}; zoom \& filter (L04) \cite{shneiderman1996eyes}; data transformation (L06) \cite{kandel2011}; labeling (L02); details on demand (L04) \cite{shneiderman1996eyes} \\
+\rowcolor{gray!15}\multicolumn{2}{@{}l@{}}{\textbf{Perception $\rightarrow$ knowledge $\rightarrow$ exploration}} \\
+Parameters invite visual discovery; the computer orders the matrix, the user interprets; the user wonders what clusters/outliers mean
+  & Conceptual vs.\ data-driven and declarative vs.\ exploratory visualization (L01) \cite{berinato2016}; Keim's ability matrix and definition of visual analytics (L13) \cite{keim2008}; making connections, finding coincidences, spotting contradictions, emerging curiosities (L13) \cite{klein2013} \\
 \bottomrule
 \end{tabularx}
-\caption{Design decisions in the explorer and the principles behind them, along the visualization pipeline.}
+\caption{Design decisions and the principles behind them, along the visualization pipeline.}
 \label{tab:design-decisions}
 \end{table*}

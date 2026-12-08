@@ -171,7 +171,8 @@ export function drawHorizon(container, groups, periods, opts) {
   // hover: vertical guide through all rows + tooltip for the hovered row
   const guide = svg.selectAll("line.hguide").data([null]).join("line")
     .attr("class", "hguide").attr("y1", 0).attr("y2", plotH)
-    .attr("visibility", "hidden");
+    .attr("visibility", "hidden")
+    .raise(); // rows added since the last draw would otherwise cover it
 
   plot.selectAll("rect.hhit").data((d) => [d]).join("rect")
     .attr("class", "hhit").attr("width", plotW).attr("height", ROW_H)

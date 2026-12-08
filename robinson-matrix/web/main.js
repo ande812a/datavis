@@ -175,7 +175,7 @@ function addPicked(keys) {
 }
 
 // newly picked connections get a dot for FRESH_MS
-const FRESH_MS = 10000;
+const FRESH_MS = 30000;
 function markFresh(keys) {
   keys.forEach((k) => state.fresh.add(k));
   setTimeout(() => {
