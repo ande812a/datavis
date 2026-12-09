@@ -25,7 +25,7 @@
 import { POS, NEG, ratioLabel } from "./deviation.js";
 
 const BANDS = 3;
-const ROW_H = 11;
+const ROW_H = 15;
 const ROW_GAP = 1;
 const PAIR_GAP = 8;
 const SINGLE_GAP = 3;
